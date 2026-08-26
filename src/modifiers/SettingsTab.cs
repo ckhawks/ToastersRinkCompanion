@@ -140,6 +140,15 @@ public static class SettingsTab
             handlers.PuckBlockInput.ForceRelease();
         });
 
+        BuildKeybindRow(scrollView, "Relieve Yourself", settings.pissKeybind, val =>
+        {
+            settings.pissKeybind = val;
+            settings.Save();
+            Plugin.RecreateAction(ref Plugin.pissAction, val);
+            // Rebinding mid-stream would strand the held state on both ends.
+            handlers.PissInput.ForceRelease();
+        });
+
         BuildColorRow(scrollView, "Puck Block Color", settings.puckBlockColor, val =>
         {
             settings.puckBlockColor = val;

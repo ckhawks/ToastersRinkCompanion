@@ -194,6 +194,11 @@ public static class ClientChat
                 string displayName = GetKeyDisplayName(Plugin.modSettings.spawnPuckKeybind);
                 content = content.Replace("%spawnPuckKeybind%", displayName);
             }
+            if (content.Contains("%pissKeybind%"))
+            {
+                string displayName = GetKeyDisplayName(Plugin.modSettings.pissKeybind);
+                content = content.Replace("%pissKeybind%", displayName);
+            }
             return content;
         }
 

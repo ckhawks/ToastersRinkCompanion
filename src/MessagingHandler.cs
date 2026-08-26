@@ -94,6 +94,8 @@ public static class MessagingHandler
         ScoreboardStats.ResetHeaders();
         MatchEndPanel.Hide();
         StarPlayerGlow.Cleanup();
+        PissVisuals.Clear();
+        PissHUD.Clear();
 
         ToastersRinkCompanion.modifiers.ModifierRegistry.Clear();
         ToastersRinkCompanion.modifiers.ServerState.Clear();
@@ -148,6 +150,9 @@ public static class MessagingHandler
             PuckBlockOutline.RegisterHandlers();
             PuckBlockInput.RegisterHandlers();
             PuckBlockIndicator.RegisterHandlers();
+            PissVisuals.RegisterHandlers();
+            PissInput.RegisterHandlers();
+            PissHUD.RegisterHandlers();
 
             // Prop toggles
             Cones.RegisterHandlers();

@@ -26,6 +26,7 @@ public class Plugin : IPuckPlugin
     public static InputAction drillLoadAction;
     public static InputAction openCaseAction;
     public static InputAction puckBlockAction;
+    public static InputAction pissAction;
     public static ModSettings modSettings;
 
     public bool OnEnable()
@@ -87,6 +88,7 @@ public class Plugin : IPuckPlugin
                 RecreateAction(ref drillLoadAction, modSettings.drillLoadKeybind);
                 RecreateAction(ref openCaseAction,  modSettings.openCaseKeybind);
                 RecreateAction(ref puckBlockAction, modSettings.puckBlockKeybind);
+                RecreateAction(ref pissAction,      modSettings.pissKeybind);
 
                 Plugin.Log($"Fully setup!");
             }
@@ -121,6 +123,7 @@ public class Plugin : IPuckPlugin
             DisposeAction(ref drillLoadAction);
             DisposeAction(ref openCaseAction);
             DisposeAction(ref puckBlockAction);
+            DisposeAction(ref pissAction);
 
             Plugin.Log($"Disabled! Goodbye!");
             return true;

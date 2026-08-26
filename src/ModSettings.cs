@@ -15,6 +15,9 @@ public class ModSettings
     public string openCaseKeybind { get; set; } = "<keyboard>/o";
     // Not Left Alt: that is the game's stop/brake bind.
     public string puckBlockKeybind { get; set; } = "<keyboard>/b";
+    // Hold to relieve yourself, when the server has pissing switched on.
+    // Not P: that is the game's own Position Select.
+    public string pissKeybind { get; set; } = "<keyboard>/n";
 
     // Drives both the outline on blocking players and your own shield, so the two
     // always read as the same ability. Yellow by default.
@@ -107,6 +110,7 @@ public class ModSettings
         drillLoadKeybind = MigrateKeyValue(drillLoadKeybind);
         openCaseKeybind = MigrateKeyValue(openCaseKeybind);
         puckBlockKeybind = MigrateKeyValue(puckBlockKeybind);
+        pissKeybind = MigrateKeyValue(pissKeybind);
     }
 
     private static string MigrateKeyValue(string value)
