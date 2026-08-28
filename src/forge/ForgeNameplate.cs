@@ -138,16 +138,44 @@ public static class ForgeNameplate
 }
 
 /// <summary>
-/// Keeps a nameplate above its piece and facing the camera.
+/// Keeps a nameplate where Companion's collectible plates live: low, in front, facing you.
 ///
-/// The scale is undone every frame against the piece's own. A plate is parented to the piece
-/// so it follows it, but that also means it inherits the piece's scale — and a collectible's
-/// size is a descriptor field, so without this the text on a big item would be enormous and
-/// the text on a small one unreadable. Dividing it back out keeps every plate the same size
-/// on screen, which is what a label is for.
+/// =========================================================================
+///  Why nothing here is a local transform
+/// =========================================================================
+///
+/// The plate is a CHILD of the piece, purely so it dies with it — a dropped item can be shot
+/// into a wall and despawned, and a plate parented to nothing would be left floating. But
+/// being a child means inheriting position, rotation and scale, and all three are wrong:
+///
+///   - Rotation. A dropped collectible is a physics object and it TUMBLES. An inherited
+///     rotation put the text on its side and then upside down as the item rolled.
+///   - Scale. A collectible's size is a descriptor field, so an inherited scale made the text
+///     on a big item enormous and on a small one unreadable.
+///   - Position. Sitting on top of the object is not where these plates go.
+///
+/// So every frame this writes WORLD position, WORLD rotation and a compensated local scale,
+/// which makes the parenting a lifetime relationship and nothing more.
+///
+/// The placement matches CollectibleRenderer: taken to the ground under the object, lifted a
+/// little, and pushed towards the viewer so the text sits in front of the item rather than
+/// inside it. That is what these labels look like everywhere else in the game, and the point
+/// of reusing the prefab was to look the same.
 /// </summary>
 public class ForgeNameplateBillboard : MonoBehaviour
 {
+    /// <summary>How far off the ground the text floats.</summary>
+    private const float GroundOffset = 0.35f;
+
+    /// <summary>
+    /// How far towards the camera the plate is pushed, before the object's own size.
+    ///
+    /// Text drawn at the object's own position intersects it — the item is solid and the
+    /// letters are flat. Pushing along the ground vector to the camera puts the plate in
+    /// front, which is both readable and what Companion already does.
+    /// </summary>
+    private const float CameraPush = 0.5f;
+
     public Transform Billboard;
     public Transform Piece;
     public float Scale = 0.006f;
@@ -175,20 +203,26 @@ public class ForgeNameplateBillboard : MonoBehaviour
 
         Vector3 pieceScale = Piece.lossyScale;
 
-        // Sit above the piece's top. Scale-aware, because the piece's height IS its scale for
-        // a primitive, and a collectible's scale varies with the item.
-        float top = Mathf.Max(0.05f, pieceScale.y * 0.5f);
-        transform.localPosition = new Vector3(0f, top + Clearance / Mathf.Max(0.01f, pieceScale.y), 0f);
+        // The ground under the item, not the item. A tumbling object's origin wanders; the
+        // spot beneath it does not.
+        Vector3 ground = new Vector3(Piece.position.x, Piece.position.y - pieceScale.y * 0.5f, Piece.position.z);
 
-        // Undo the inherited scale so every plate reads the same size.
+        Vector3 toCamera = camera.transform.position - ground;
+        toCamera.y = 0f;
+
+        Vector3 push = toCamera.sqrMagnitude > 0.001f
+            ? toCamera.normalized * (CameraPush + Mathf.Max(pieceScale.x, pieceScale.z) * 0.5f)
+            : Vector3.zero;
+
+        // World space throughout, so none of the piece's own transform reaches the text.
+        Billboard.position = ground + Vector3.up * GroundOffset + push;
+        Billboard.rotation = camera.transform.rotation;
+
+        // Undo the inherited scale so every plate reads the same size on screen, whatever the
+        // item's own size is.
         Billboard.localScale = new Vector3(
             Scale / Mathf.Max(0.01f, pieceScale.x),
             Scale / Mathf.Max(0.01f, pieceScale.y),
             Scale / Mathf.Max(0.01f, pieceScale.z));
-
-        // Face the camera, in world space, ignoring however the piece is tumbling.
-        Billboard.rotation = camera.transform.rotation;
     }
-
-    private const float Clearance = 0.35f;
 }
