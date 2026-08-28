@@ -31,7 +31,13 @@ public static class ForgeNameplate
     /// <summary>The smaller line, relative to the main one.</summary>
     private const float SubLineScale = 0.5f;
 
-    private const float LineSpacing = 4f;
+    /// <summary>
+    /// Gap between the two lines, in the billboard canvas's own units.
+    ///
+    /// 0.15, matching CollectibleRenderer. It was 4, which is enormous in this space — the
+    /// owner line was flung so far below the name that it went through the floor.
+    /// </summary>
+    private const float LineSpacing = 0.15f;
 
     /// <summary>
     /// Give a piece a nameplate, update the one it has, or take it away.
@@ -164,8 +170,15 @@ public static class ForgeNameplate
 /// </summary>
 public class ForgeNameplateBillboard : MonoBehaviour
 {
-    /// <summary>How far off the ground the text floats.</summary>
-    private const float GroundOffset = 0.35f;
+    /// <summary>
+    /// How far off the ground the text floats. 0.7, the value CollectibleRenderer uses.
+    ///
+    /// It has to clear the ground by more than it looks like it should, because the text
+    /// HANGS from this point rather than sitting on it — both lines are pivoted at their top
+    /// edge so they stack downwards. At 0.35 the anchor was above the ice and the writing was
+    /// under it.
+    /// </summary>
+    private const float GroundOffset = 0.7f;
 
     /// <summary>
     /// How far towards the camera the plate is pushed, before the object's own size.
