@@ -39,13 +39,18 @@ public class ForgeEdit : MonoBehaviour
     private const float DragSendInterval = 0.02f;
 
     /// <summary>
-    /// How far off the surface a newly spawned object starts.
+    /// How far off the surface a newly spawned object starts. None: it lands exactly where
+    /// you clicked.
     ///
-    /// Just enough to clear the geometry it landed on — half a metre put everything in the
-    /// air to fall back down, which reads as the spawn missing where you clicked. Along the
-    /// surface normal rather than straight up, so it also works on a wall.
+    /// This went 0.5 -> 0.05 -> 0. Half a metre put everything in the air to fall back down,
+    /// which read as the spawn missing the click; even a five-centimetre lift was visible as
+    /// a small settle. A piece's origin is its base, not its centre, so a surface point is
+    /// already the right place to put one and no clearance is needed.
+    ///
+    /// Kept as a named constant along the surface normal rather than deleted, because the one
+    /// case that may yet want it is spawning onto a wall.
     /// </summary>
-    private const float SpawnLift = 0.05f;
+    private const float SpawnLift = 0f;
 
     /// <summary>
     /// Above this, a box select is refusing rather than obliging.

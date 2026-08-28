@@ -40,7 +40,6 @@ public static class ForgePanel
         (PieceKind.Piece, "Piece"),
         (PieceKind.RevolvingDoor, "Door"),
         (PieceKind.GamePuck, "Puck"),
-        (PieceKind.Melvin, "Melvin"),
     };
 
     private static readonly (PieceShape Shape, string Label)[] Shapes =
@@ -295,11 +294,13 @@ public static class ForgePanel
         ForgeUI.Action(ForgeUI.Row(editableSection), "None", () => editor?.RequestModel(string.Empty));
 
         VisualElement modelRow = null;
-        for (int i = 0; i < CollectibleModels.Names.Count; i++)
+        // Placeable, not Names. Names is every model in the game, which is a rendering table
+        // for dropped items; this menu is the short list that works as scenery.
+        for (int i = 0; i < CollectibleModels.Placeable.Count; i++)
         {
             if (i % 3 == 0) modelRow = ForgeUI.Row(editableSection);
 
-            string model = CollectibleModels.Names[i];
+            string model = CollectibleModels.Placeable[i];
             ForgeUI.Action(modelRow, ShortModelName(model), () => editor?.RequestModel(model));
         }
 

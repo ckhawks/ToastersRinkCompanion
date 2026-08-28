@@ -168,6 +168,11 @@ public class OutlineHull
     private void AddPart(Transform parent, Mesh mesh, SkinnedMeshRenderer source)
     {
         var go = new GameObject("OutlineHullPart");
+
+        // Forge's own decoration, not part of the piece. Without this the material picker
+        // repaints the outline along with the object it is outlining.
+        go.AddComponent<ForgeOverlay>();
+
         var filter = go.AddComponent<MeshFilter>();
         filter.mesh = mesh;
 
@@ -199,6 +204,7 @@ public class OutlineHull
         if (box != null) return;
 
         box = new GameObject("OutlineBox");
+        box.AddComponent<ForgeOverlay>();
         box.AddComponent<MeshFilter>().mesh = WireCube();
 
         var renderer = box.AddComponent<MeshRenderer>();

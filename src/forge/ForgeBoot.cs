@@ -31,6 +31,7 @@ public static class ForgeBoot
         ForgeHooks.LocalFlyPose = ForgeFly.TryGetPose;
         ForgeHooks.PieceAppeared = PieceHighlight.Register;
         ForgeHooks.PieceRemoved = PieceHighlight.Unregister;
+        ForgeHooks.LabelPiece = ForgeNameplate.Apply;
 
         // Both sides must know how to instantiate a piece from its hash, and this has to
         // happen before NetworkManager starts.
@@ -72,6 +73,7 @@ public static class ForgeBoot
         ForgeHooks.LocalFlyPose = null;
         ForgeHooks.PieceAppeared = null;
         ForgeHooks.PieceRemoved = null;
+        ForgeHooks.LabelPiece = null;
     }
 
     /// <summary>
