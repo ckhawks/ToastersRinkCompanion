@@ -53,6 +53,9 @@ public static class ForgePanel
     /// <summary>Wide enough for the longest systems caption, so none of them clip to a letter.</summary>
     private const float SystemsLabelWidth = 78f;
 
+    private static VisualElement surfaceSection;
+    private static Dictionary<PieceSurface, Button> surfaceButtons;
+
     private static ForgeEdit editor;
     private static bool built;
     private static bool writing;
@@ -173,6 +176,8 @@ public static class ForgePanel
         objectLabelText = null;
         piecesSignature = null;
         piecesList = null;
+        surfaceSection = null;
+        surfaceButtons = null;
     }
 
     // =========
@@ -283,6 +288,24 @@ public static class ForgePanel
         staticPiece = ForgeUI.Check(staticRow, "Static (scenery)", false, v => editor?.RequestStatic(v));
 
         ForgeUI.Text(editableSection, "Static: solid, unmovable, free to sync. For floors and walls.", muted: true);
+
+        // Only meaningful once a piece is scenery, so it is shown and hidden with Static
+        // rather than sitting there greyed out.
+        surfaceSection = new VisualElement();
+        editableSection.Add(surfaceSection);
+
+        ForgeUI.Header(surfaceSection, "Surface");
+        VisualElement surfaceRow = ForgeUI.Row(surfaceSection);
+
+        surfaceButtons = new Dictionary<PieceSurface, Button>();
+        foreach (PieceSurface surface in new[] { PieceSurface.Piece, PieceSurface.Ice, PieceSurface.Boards })
+        {
+            PieceSurface captured = surface;
+            surfaceButtons[captured] = ForgeUI.Action(
+                surfaceRow, PieceSurfaces.Describe(captured), () => editor?.RequestSurface(captured));
+        }
+
+        ForgeUI.Text(surfaceSection, "What the skater treats this as underfoot.", muted: true);
 
         // Filled in later. The palette comes out of asset bundles that are opened during
         // startup, so it is not known when the panel is first built - and rebuilding it every
@@ -649,6 +672,16 @@ public static class ForgePanel
         if (!descriptor.HasValue) return;
 
         staticPiece.Set(descriptor.Value.Static);
+
+        // The surface only means anything on scenery, and the server will refuse it anyway.
+        bool isStatic = descriptor.Value.Static;
+        SetDisplay(surfaceSection, isStatic);
+
+        if (isStatic && surfaceButtons != null)
+        {
+            foreach (var entry in surfaceButtons)
+                ForgeUI.SetActive(entry.Value, entry.Key == descriptor.Value.Surface);
+        }
         freezePosition.Set(descriptor.Value.FreezePosition);
         freezeRotation.Set(descriptor.Value.FreezeRotation);
         gravity.Set(!descriptor.Value.NoGravity);

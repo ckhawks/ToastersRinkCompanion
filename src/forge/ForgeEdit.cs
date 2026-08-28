@@ -901,6 +901,16 @@ public class ForgeEdit : MonoBehaviour
     public void RequestStatic(bool isStatic) =>
         ForEachSelected(id => Send(ForgeOp.SetStatic, id, writer => writer.WriteValueSafe((byte)(isStatic ? 1 : 0))));
 
+    /// <summary>
+    /// Which physics surface the selected static pieces count as.
+    ///
+    /// The server refuses this for a loose piece, so the panel only offers it once Static is
+    /// ticked — the check exists on both sides because the panel is not the only caller and
+    /// the server is not allowed to trust one.
+    /// </summary>
+    public void RequestSurface(PieceSurface surface) =>
+        ForEachSelected(id => Send(ForgeOp.SetSurface, id, writer => writer.WriteValueSafe((byte)surface)));
+
     /// <summary>Gravity on or off, independently of the freeze constraints.</summary>
     public void RequestGravity(bool gravity) =>
         ForEachSelected(id => Send(ForgeOp.SetGravity, id, writer => writer.WriteValueSafe((byte)(gravity ? 1 : 0))));
