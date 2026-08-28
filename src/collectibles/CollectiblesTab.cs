@@ -600,6 +600,16 @@ public static class CollectiblesTab
             });
             actionsCol.Add(showBtn);
 
+            // The same item, as a real object you can skate into rather than a display you
+            // walk through. Kept as a SECOND button rather than replacing the first: they are
+            // different things to want, and the display is still the right answer for showing
+            // somebody a skin.
+            var dropBtn = MakeSmallButton("Drop", UIHelpers.BgButton, () =>
+            {
+                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage($"/showp {serial}", false, false);
+            });
+            actionsCol.Add(dropBtn);
+
             row.Add(actionsCol);
             itemsContainer.Add(row);
             }
