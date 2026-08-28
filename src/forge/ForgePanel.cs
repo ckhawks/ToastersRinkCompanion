@@ -38,7 +38,7 @@ public static class ForgePanel
     private static readonly (PieceKind Kind, string Label)[] Spawnable =
     {
         (PieceKind.Piece, "Piece"),
-        (PieceKind.RevolvingDoor, "Door"),
+        (PieceKind.RevolvingDoor, "Revolve"),
         (PieceKind.GamePuck, "Puck"),
     };
 
@@ -289,20 +289,6 @@ public static class ForgePanel
         // frame to find out would be the churn that costs clicks.
         materialSection = new VisualElement();
         editableSection.Add(materialSection);
-
-        ForgeUI.Header(editableSection, "Model");
-        ForgeUI.Action(ForgeUI.Row(editableSection), "None", () => editor?.RequestModel(string.Empty));
-
-        VisualElement modelRow = null;
-        // Placeable, not Names. Names is every model in the game, which is a rendering table
-        // for dropped items; this menu is the short list that works as scenery.
-        for (int i = 0; i < CollectibleModels.Placeable.Count; i++)
-        {
-            if (i % 3 == 0) modelRow = ForgeUI.Row(editableSection);
-
-            string model = CollectibleModels.Placeable[i];
-            ForgeUI.Action(modelRow, ShortModelName(model), () => editor?.RequestModel(model));
-        }
 
         ForgeUI.Header(editableSection, "Colour");
         VisualElement swatchRow = null;
@@ -742,10 +728,6 @@ public static class ForgePanel
     /// Ids are "bundle/material" so they cannot collide, but the bundle half is the same for
     /// every material in a row and the useful part is usually at the end.
     /// </summary>
-    /// <summary>Collectible names are long and the buttons are narrow. First word, mostly.</summary>
-    private static string ShortModelName(string name) =>
-        name.Length <= 9 ? name : name.Substring(0, 9);
-
     private static string ShortMaterialName(string id)
     {
         int slash = id.LastIndexOf('/');
