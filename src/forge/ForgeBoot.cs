@@ -1,0 +1,94 @@
+using HarmonyLib;
+using PuckForge;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace ToastersRinkCompanion.forge;
+
+/// <summary>
+/// Starts and stops the client half of Forge.
+///
+/// The mirror of TRS's ForgeBoot, and between them they are what the prototype's
+/// Plugin.OnEnable used to be. Everything here is client-only: the server half never runs a
+/// line of it.
+///
+/// The one rule that governs all of this: NEVER SPEAK FIRST. A player runs Companion on every
+/// server they join, and an earlier version sent named messages to all of them, spamming
+/// warnings into other operators' logs on every middle-click. Registering a receive handler
+/// is free; sending is not. ForgeSession keeps the client inert until the server greets it,
+/// so starting these systems here costs nothing on a server that has no Forge.
+/// </summary>
+public static class ForgeBoot
+{
+    public static void Enable()
+    {
+        // Shared source logs through this rather than naming either mod's Plugin.
+        ForgeLog.Info = Plugin.Log;
+        ForgeLog.Warn = Plugin.LogWarning;
+        ForgeLog.Error = Plugin.LogError;
+
+        // Client-side seams the shared half calls into.
+        ForgeHooks.LocalFlyPose = ForgeFly.TryGetPose;
+        ForgeHooks.PieceAppeared = PieceHighlight.Register;
+        ForgeHooks.PieceRemoved = PieceHighlight.Unregister;
+
+        // Both sides must know how to instantiate a piece from its hash, and this has to
+        // happen before NetworkManager starts.
+        PieceManager.RegisterPrefab();
+
+        // Materials for the picker. After prefab registration, so the bundles already opened
+        // for pieces are counted rather than reopened.
+        BundlePiece.HarvestMaterials();
+
+        PieceGrabClient.Initialize();
+        PieceSync.ClientInitialize();
+        PieceHighlight.Initialize();
+        PieceInteractClient.Initialize();
+        GhostAvatar.ClientInitialize();
+        ForgeBeam.ClientInitialize();
+
+        // Free-fly camera. Entering asks the server for a ghost so other players can see
+        // where you went.
+        var fly = new GameObject("ForgeFly").AddComponent<ForgeFly>();
+        Object.DontDestroyOnLoad(fly.gameObject);
+
+        // The editing half: pick, drag, resize, delete, spawn. Inert unless the fly camera
+        // is active and the server said this player may edit.
+        var edit = new GameObject("ForgeEdit").AddComponent<ForgeEdit>();
+        Object.DontDestroyOnLoad(edit.gameObject);
+    }
+
+    public static void Disable()
+    {
+        PieceGrabClient.Shutdown();
+        PieceHighlight.Shutdown();
+        PieceInteractClient.Shutdown();
+        ForgeBeam.ClientShutdown();
+        GhostAvatar.ClientShutdown();
+        PieceSync.ClientShutdown();
+        PieceLayers.Shutdown();
+        PieceManager.Cleanup();
+
+        ForgeHooks.LocalFlyPose = null;
+        ForgeHooks.PieceAppeared = null;
+        ForgeHooks.PieceRemoved = null;
+    }
+
+    /// <summary>
+    /// Finish prefab registration just before the client connects, and re-apply the message
+    /// cap just after — NetworkManager.Initialize resets NonFragmentedMessageMaxSize to NGO's
+    /// default and would clobber an earlier write.
+    ///
+    /// Both ends have to agree on that cap or clients desync, which is why the target value
+    /// is a contract constant rather than a per-mod setting.
+    /// </summary>
+    [HarmonyPatch(typeof(NetworkManager), "StartClient")]
+    class NetworkManagerStartClientPatch
+    {
+        [HarmonyPrefix]
+        static void Prefix() => PieceManager.TryCompleteDeferredRegistration();
+
+        [HarmonyPostfix]
+        static void Postfix() => TransportTuning.ApplyMessageCap();
+    }
+}

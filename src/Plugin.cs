@@ -90,6 +90,11 @@ public class Plugin : IPuckPlugin
                 RecreateAction(ref puckBlockAction, modSettings.puckBlockKeybind);
                 RecreateAction(ref pissAction,      modSettings.pissKeybind);
 
+                // Forge: piece prefabs, the grab, the fly camera and the editor. Inert until
+                // a server running TRS greets this client.
+                try { ToastersRinkCompanion.forge.ForgeBoot.Enable(); }
+                catch (Exception e) { Plugin.LogError($"ForgeBoot.Enable failed: {e.Message}"); }
+
                 Plugin.Log($"Fully setup!");
             }
             
@@ -114,6 +119,9 @@ public class Plugin : IPuckPlugin
             // double-registers if the plugin is re-enabled in the same session.
             try { MessagingHandler.Teardown(); } catch (Exception e) { LogError($"MessagingHandler teardown failed: {e.Message}"); }
             try { JsonMessageRouter.Shutdown(); } catch (Exception e) { LogError($"JsonMessageRouter shutdown failed: {e.Message}"); }
+
+            try { ToastersRinkCompanion.forge.ForgeBoot.Disable(); }
+            catch (Exception e) { LogError($"ForgeBoot.Disable failed: {e.Message}"); }
 
             DisposeAction(ref spawnPuckAction);
             DisposeAction(ref voteYesAction);

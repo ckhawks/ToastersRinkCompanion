@@ -9,6 +9,16 @@
     <Product>ToastersRinkCompanion</Product>
   </PropertyGroup>
 
+  <!--
+    Shared source, not a shared assembly. The same files are compiled into ToastersRinkSuite
+    and ToastersRinkCompanion, each getting its own private copy of the types. The two halves
+    only ever exchange bytes, so they need matching VALUES rather than matching types. See the
+    header of ForgeContract.cs for the full rule and for when both mods have to ship together.
+  -->
+  <ItemGroup>
+    <Compile Include="..\PuckForgeContract\*.cs" LinkBase="forge-contract" />
+  </ItemGroup>
+
   <ItemGroup>
     <Libs Include="libs\*.dll" />
 
