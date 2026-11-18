@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ToastersRinkCompanion.modifiers;
@@ -171,6 +172,44 @@ public static class CollectiblesMessaging
             catch (Exception e) { Plugin.LogError($"collectibles_sell_result handler: {e}"); }
         });
 
+        JsonMessageRouter.RegisterHandler("collectibles_sell_many_result", (sender, payloadJson) =>
+        {
+            try
+            {
+                var payload = JsonConvert.DeserializeObject<SellManyResultPayload>(payloadJson);
+                if (payload == null) return;
+
+                var response = string.IsNullOrEmpty(payload.response) ? new JObject() : JObject.Parse(payload.response);
+                var soldSerials = response["sold"]?.Select(s => s["serial"]?.Value<string>()).Where(s => s != null).ToArray()
+                    ?? Array.Empty<string>();
+                int skippedCount = response["skipped"]?.Count() ?? 0;
+
+                if (payload.status == "success")
+                {
+                    double amount = response["amount"]?.Value<double>() ?? 0;
+                    double balance = response["balance"]?.Value<double>() ?? CollectiblesStore.Balance;
+                    CollectiblesStore.UpdateBalance(balance);
+                    CollectiblesStore.RemoveItems(soldSerials);
+
+                    string message = $"Sold {soldSerials.Length} item{(soldSerials.Length == 1 ? "" : "s")} for T${amount:n0}. Balance: T${balance:n0}";
+                    if (skippedCount > 0)
+                        message += $" ({skippedCount} skipped: locked, traded or already gone)";
+                    CollectiblesStore.SetStatus(message, "success");
+                }
+                else
+                {
+                    string message = response["message"]?.Value<string>() ?? "Sell failed.";
+                    CollectiblesStore.SetStatus(message, "error");
+                    // Our list was out of date; fetch the real one.
+                    if (payload.status == "nothing-sold")
+                        CollectiblesStore.InvalidateAll();
+                }
+
+                ModifierPanelUI.RefreshCurrentTab();
+            }
+            catch (Exception e) { Plugin.LogError($"collectibles_sell_many_result handler: {e}"); }
+        });
+
         JsonMessageRouter.RegisterHandler("collectibles_transactions", (sender, payloadJson) =>
         {
             try
@@ -236,6 +275,9 @@ public static class CollectiblesMessaging
     public static void SellItem(string serial)
         => JsonMessageRouter.SendMessage("collectibles_sell", 0, new { serial });
 
+    public static void SellItems(string[] serials)
+        => JsonMessageRouter.SendMessage("collectibles_sell_many", 0, new { serials });
+
     public static void ToggleProtection(string serial)
         => JsonMessageRouter.SendMessage("collectibles_protect_toggle", 0, new { serial });
 
@@ -291,6 +333,13 @@ public static class CollectiblesMessaging
     {
         public string status;
         public string serial;
+        public string response; // JSON string of full response
+    }
+
+    [Serializable]
+    private class SellManyResultPayload
+    {
+        public string status;
         public string response; // JSON string of full response
     }
 

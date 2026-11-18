@@ -437,6 +437,16 @@ public static class CollectiblesTab
         UIHelpers.StyleDropdown(sortDropdown, 80, 120);
         rightHeader.Add(sortDropdown);
 
+        // Ignores the search box on purpose: the dialog lists exactly what goes.
+        var unlockedItems = CollectiblesStore.InventoryItems.Where(i => !i.Protected).ToArray();
+        var sellAllBtn = MakeSmallButton("Sell all unlocked", UIHelpers.ErrorRed,
+            () => ShowSellAllDialog(unlockedItems),
+            unlockedItems.Length == 0);
+        sellAllBtn.style.marginLeft = 8;
+        if (unlockedItems.Length == 0)
+            sellAllBtn.tooltip = "Every item is locked";
+        rightHeader.Add(sellAllBtn);
+
         headerRow.Add(rightHeader);
         parent.Add(headerRow);
 
@@ -622,6 +632,66 @@ public static class CollectiblesTab
         });
 
         RebuildItems();
+    }
+
+    private const float SellAllConfirmDelaySeconds = 3f;
+
+    private static void ShowSellAllDialog(CollectibleItem[] items)
+    {
+        var sorted = items.OrderByDescending(i => i.Value).ToArray();
+        long total = sorted.Sum(i => (long)i.Value);
+
+        var list = new ScrollView(ScrollViewMode.Vertical);
+        list.style.maxHeight = 260;
+        list.style.backgroundColor = new StyleColor(UIHelpers.BgRow);
+        list.style.paddingTop = 4;
+        list.style.paddingBottom = 4;
+        list.style.paddingLeft = 8;
+        list.style.paddingRight = 8;
+
+        foreach (var item in sorted)
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.paddingTop = 2;
+            row.style.paddingBottom = 2;
+
+            var serialLabel = new Label(item.Serial.ToUpper());
+            serialLabel.style.fontSize = 11;
+            serialLabel.style.color = UIHelpers.TextMuted;
+            serialLabel.style.marginRight = 8;
+            serialLabel.style.flexShrink = 0;
+            row.Add(serialLabel);
+
+            var nameLabel = new Label(item.FullName);
+            nameLabel.style.fontSize = 12;
+            nameLabel.style.color = new StyleColor(CollectiblesConstants.GetColor(item.RarityName));
+            nameLabel.style.flexGrow = 1;
+            nameLabel.style.flexShrink = 1;
+            nameLabel.style.overflow = Overflow.Hidden;
+            nameLabel.style.textOverflow = TextOverflow.Ellipsis;
+            row.Add(nameLabel);
+
+            var valueLabel = new Label($"T${item.Value}");
+            valueLabel.style.fontSize = 12;
+            valueLabel.style.color = new Color(1f, 0.64f, 0.08f);
+            valueLabel.style.marginLeft = 8;
+            valueLabel.style.flexShrink = 0;
+            row.Add(valueLabel);
+
+            list.Add(row);
+        }
+
+        string itemsWord = sorted.Length == 1 ? "item" : "items";
+        ConfirmationDialog.Show(
+            "Sell All Unlocked Items",
+            $"Sell these {sorted.Length} unlocked {itemsWord} for T${total:n0}? Locked items are kept. This cannot be undone.",
+            "Sell all",
+            UIHelpers.ErrorRed,
+            () => CollectiblesMessaging.SellItems(sorted.Select(i => i.Serial).ToArray()),
+            list,
+            SellAllConfirmDelaySeconds);
     }
 
     // ==================== TRADE ====================

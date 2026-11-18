@@ -90,6 +90,16 @@ public static class CollectiblesStore
         UsedSlots = InventoryItems.Length;
     }
 
+    public static void RemoveItems(IEnumerable<string> serials)
+    {
+        if (InventoryItems == null) return;
+        var remove = new HashSet<string>(serials, StringComparer.OrdinalIgnoreCase);
+        var list = new List<CollectibleItem>(InventoryItems);
+        list.RemoveAll(i => remove.Contains(i.Serial));
+        InventoryItems = list.ToArray();
+        UsedSlots = InventoryItems.Length;
+    }
+
     public static void SetStatus(string message, string type)
     {
         StatusMessage = message;

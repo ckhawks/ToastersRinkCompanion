@@ -9,20 +9,40 @@ public static class ConfirmationDialog
 {
     private static VisualElement _overlay;
     private static Action _pendingConfirm;
+    private static float _confirmReadyAt;
 
     public static bool IsOpen => _overlay != null;
 
+    private static bool IsConfirmReady => Time.realtimeSinceStartup >= _confirmReadyAt;
+
+    // Also reached by Enter (SpawnPuckKeybind), so the delay is enforced here and not
+    // only on the button.
     public static void Confirm()
     {
+        if (!IsConfirmReady) return;
         var cb = _pendingConfirm;
         Hide();
         cb?.Invoke();
     }
 
     public static void Show(string title, string message, string confirmText, Color confirmColor, Action onConfirm)
+        => Show(title, message, confirmText, confirmColor, onConfirm, null, 0f);
+
+    // body: optional content shown between the message and the buttons.
+    // confirmDelaySeconds: the confirm button (and Enter) stays disabled this long,
+    // counting down on the button, so a big action cannot be clicked through.
+    public static void Show(
+        string title,
+        string message,
+        string confirmText,
+        Color confirmColor,
+        Action onConfirm,
+        VisualElement body,
+        float confirmDelaySeconds)
     {
         Hide(); // Clear any existing dialog
         _pendingConfirm = onConfirm;
+        _confirmReadyAt = Time.realtimeSinceStartup + Mathf.Max(0f, confirmDelaySeconds);
 
         var root = ModifierPanelUI.GetPanelRoot();
         if (root == null) return;
@@ -48,7 +68,7 @@ public static class ConfirmationDialog
         var card = new VisualElement();
         card.style.backgroundColor = new StyleColor(new Color(0.14f, 0.14f, 0.14f));
         card.style.width = Length.Percent(60);
-        card.style.maxWidth = 400;
+        card.style.maxWidth = body != null ? 520 : 400;
         card.style.paddingTop = 16;
         card.style.paddingBottom = 16;
         card.style.paddingLeft = 20;
@@ -73,8 +93,14 @@ public static class ConfirmationDialog
         messageLabel.style.fontSize = 14;
         messageLabel.style.color = UIHelpers.TextSecondary;
         messageLabel.style.whiteSpace = WhiteSpace.Normal;
-        messageLabel.style.marginBottom = 16;
+        messageLabel.style.marginBottom = body != null ? 10 : 16;
         card.Add(messageLabel);
+
+        if (body != null)
+        {
+            body.style.marginBottom = 16;
+            card.Add(body);
+        }
 
         // Button row
         var buttonRow = new VisualElement();
@@ -101,11 +127,7 @@ public static class ConfirmationDialog
         buttonRow.Add(cancelBtn);
 
         // Confirm button
-        var confirmBtn = new Button(() =>
-        {
-            Hide();
-            onConfirm?.Invoke();
-        });
+        var confirmBtn = new Button(Confirm);
         confirmBtn.text = confirmText;
         confirmBtn.style.backgroundColor = new StyleColor(new Color(confirmColor.r, confirmColor.g, confirmColor.b, 0.2f));
         confirmBtn.style.color = new StyleColor(confirmColor);
@@ -121,6 +143,20 @@ public static class ConfirmationDialog
         confirmBtn.style.borderBottomRightRadius = 4;
         UIHelpers.SetBorder(confirmBtn, 1, confirmColor);
         buttonRow.Add(confirmBtn);
+
+        if (!IsConfirmReady)
+        {
+            void UpdateConfirmBtn()
+            {
+                bool ready = IsConfirmReady;
+                float remaining = _confirmReadyAt - Time.realtimeSinceStartup;
+                confirmBtn.SetEnabled(ready);
+                confirmBtn.text = ready ? confirmText : $"{confirmText} ({Mathf.CeilToInt(remaining)})";
+                confirmBtn.style.opacity = ready ? 1f : 0.5f;
+            }
+            UpdateConfirmBtn();
+            confirmBtn.schedule.Execute(UpdateConfirmBtn).Every(100).Until(() => IsConfirmReady && confirmBtn.enabledSelf);
+        }
 
         root.Add(_overlay);
 
