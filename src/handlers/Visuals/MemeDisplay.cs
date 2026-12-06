@@ -57,7 +57,7 @@ public static class MemeDisplay
                 _textureReady = false;
                 HideBoard(); // tear down old board so new texture gets displayed
 
-                var monoBehaviourHook = MonoBehaviourSingleton<UIManager>.Instance?.GameState;
+                var monoBehaviourHook = GameSingleton<UIManager>.Instance;
                 if (monoBehaviourHook == null)
                 {
                     Plugin.LogError("meme_display: UIGameState.Instance is null");
@@ -120,8 +120,7 @@ public static class MemeDisplay
         if (!_textureReady || _currentTexture == null) return;
 
         // Check if currently in warmup
-        var gm = GameManager.Instance;
-        if (gm == null || gm.GameState.Value.Phase != GamePhase.Warmup) return;
+        if (GlobalStateManager.GameState.Phase != GamePhase.Warmup) return;
 
         // Already showing
         if (_memeBoard != null) return;
@@ -406,15 +405,15 @@ public static class MemeDisplay
     }
 
     // Harmony patch to hook game phase changes
-    [HarmonyPatch(typeof(LevelController), "Event_Everyone_OnGameStateChanged")]
+    [HarmonyPatch(typeof(Level), "OnGameStateChanged")]
     public static class MemeDisplayGamePhaseChangedPatch
     {
-        static void Postfix(Dictionary<string, object> eventParams)
+        static void Postfix(GameStateChanged eventParams)
         {
             try
             {
-                GamePhase newPhase = ((GameState)eventParams["newGameState"]).Phase;
-                GamePhase oldPhase = ((GameState)eventParams["oldGameState"]).Phase;
+                GamePhase newPhase = eventParams.NewGameState.Phase;
+                GamePhase oldPhase = eventParams.OldGameState.Phase;
 
                 if (oldPhase != newPhase)
                 {

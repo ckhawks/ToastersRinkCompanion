@@ -43,26 +43,26 @@ public static class LookUpTurnVisuals
             Quaternion quaternion;
             if (rotateTorso && rotateHead)
             {
-                quaternion = Utils.GetLocalLookRotation(torsoBone, targetPosition);
+                quaternion = VectorMath.GetLocalLookRotation(torsoBone, targetPosition);
                 quaternion = Quaternion.Slerp(Quaternion.identity, quaternion, 0.5f);
             }
             else if (rotateTorso)
             {
-                quaternion = Utils.GetLocalLookRotation(torsoBone, targetPosition);
+                quaternion = VectorMath.GetLocalLookRotation(torsoBone, targetPosition);
             }
             else if (rotateHead)
             {
-                quaternion = Utils.GetLocalLookRotation(headBone, targetPosition);
+                quaternion = VectorMath.GetLocalLookRotation(headBone, targetPosition);
             }
             else
             {
                 return false;
             }
 
-            Vector3 euler = Utils.WrapEulerAngles(quaternion.eulerAngles);
+            Vector3 euler = VectorMath.WrapEulerAngles(quaternion.eulerAngles);
             // Vanilla clamp: X [-11.25, 45], Y [-45, 45], Z [0, 0]
             // Our clamp: widen X min to bendBackMin (-60°)
-            euler = Utils.Vector3Clamp(euler, new Vector3(bendBackMin, -45f, 0f), new Vector3(45f, 45f, 0f));
+            euler = VectorMath.Vector3Clamp(euler, new Vector3(bendBackMin, -45f, 0f), new Vector3(45f, 45f, 0f));
 
             if (rotateTorso)
             {

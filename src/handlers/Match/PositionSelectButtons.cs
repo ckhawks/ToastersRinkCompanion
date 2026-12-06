@@ -27,34 +27,39 @@ public static class PositionSelectButtons
     private static readonly Color RedDarkColor = new(0.6f, 0.1f, 0.1f);
 
     /// <summary>
-    /// Patch UIView.Show — when the instance is UIPositionSelect, inject our buttons.
+    /// b1494 views have no Show/Hide; each one flips IsVisible inside the internal
+    /// UIView.ApplyVisibility (once per view per frame, so keep this cheap). UIPositionSelect
+    /// does not override HandleShown/HandleHidden, so watch the IsVisible edge here.
     /// </summary>
-    [HarmonyPatch(typeof(UIView), nameof(UIView.Show))]
-    public static class UIViewShowPatch
+    [HarmonyPatch(typeof(UIView), "ApplyVisibility")]
+    public static class UIViewVisibilityPatch
     {
+        [HarmonyPrefix]
+        public static void Prefix(UIView __instance, out bool __state)
+        {
+            __state = __instance is UIPositionSelect && __instance.IsVisible;
+        }
+
         [HarmonyPostfix]
-        public static void Postfix(UIView __instance)
+        public static void Postfix(UIView __instance, bool __state)
         {
             if (__instance is not UIPositionSelect) return;
+            if (__state == __instance.IsVisible) return;
+
+            if (!__instance.IsVisible)
+            {
+                RemoveButtons();
+                return;
+            }
+
             if (!MessagingHandler.connectedToToastersRink) return;
             if (!IsMMOActive()) return;
 
             // Inject after a short delay to let the game finish building its UI
-            var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+            var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
             if (root == null) return;
 
             root.schedule.Execute(() => InjectButtons(root)).ExecuteLater(50);
-        }
-    }
-
-    [HarmonyPatch(typeof(UIView), nameof(UIView.Hide))]
-    public static class UIViewHidePatch
-    {
-        [HarmonyPostfix]
-        public static void Postfix(UIView __instance)
-        {
-            if (__instance is not UIPositionSelect) return;
-            RemoveButtons();
         }
     }
 
@@ -86,7 +91,7 @@ public static class PositionSelectButtons
     {
         var btn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(command, false, false);
+            ChatCompat.Send(command);
         });
         btn.text = label;
         btn.style.fontSize = 14;

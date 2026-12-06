@@ -7,7 +7,7 @@ namespace ToastersRinkCompanion;
 // drained (e.g. for a restart), so connect to the destination server. Puck's
 // ConnectionManager.Client_StartClient handles the disconnect-from-current +
 // reconnect-to-target handoff natively (it queues a pendingConnection, disconnects,
-// and Event_OnClientStopped auto-connects to the pending target).
+// and ClientStopped auto-connects to the pending target). Reached via ServerJoinRequested.
 public static class ServerMigration
 {
     public static void Handle(MessagingHandler.MigrateServerPayload payload)
@@ -26,7 +26,7 @@ public static class ServerMigration
 
         // Give the toast a moment to render before we tear the connection down. Fall back
         // to an instant connect if we can't get a coroutine host.
-        var host = MonoBehaviourSingleton<UIManager>.Instance?.GameState;
+        var host = GameSingleton<UIManager>.Instance;
         if (host != null)
             host.StartCoroutine(MigrateAfterDelay(payload.ip, port));
         else
@@ -41,12 +41,7 @@ public static class ServerMigration
 
     private static void Connect(string ip, ushort port)
     {
-        var connectionManager = MonoBehaviourSingleton<ConnectionManager>.Instance;
-        if (connectionManager == null)
-        {
-            Plugin.LogError("ConnectionManager unavailable; cannot migrate.");
-            return;
-        }
-        connectionManager.Client_StartClient(ip, port, null);
+        // ConnectionManager.OnServerJoinRequested -> Client_StartClient (b1494 request event).
+        EventManager.Trigger(new ServerJoinRequested(ip, port));
     }
 }

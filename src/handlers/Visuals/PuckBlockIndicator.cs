@@ -99,8 +99,12 @@ public static class PuckBlockIndicator
 
     public static void RegisterHandlers()
     {
-        EventManager.AddEventListener("Event_OnClientDisconnected",
-            new Action<Dictionary<string, object>>(_ => Reset()));
+        ModEvents.Subscribe<ClientDisconnected>(OnClientDisconnected);
+    }
+
+    private static void OnClientDisconnected(ClientDisconnected message)
+    {
+        Reset();
     }
 
     // ------------------------------------------------------------------- inputs
@@ -184,7 +188,7 @@ public static class PuckBlockIndicator
     {
         try
         {
-            var player = PlayerManager.Instance?.GetLocalPlayer();
+            var player = PlayerRegistry.LocalPlayer;
             return player != null && player.Role == PlayerRole.Goalie;
         }
         catch
@@ -317,7 +321,7 @@ public static class PuckBlockIndicator
     {
         if (_shield != null) return;
 
-        var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
         if (root == null) return;
 
         // The bar supplies the vertical anchor only; the shield lives on the root so it

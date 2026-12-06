@@ -132,7 +132,7 @@ public static class RockEvent
     public static void PlayRockHitFromPayload(RockHitPayload payload)
     {
         if (spawnedRock == null) return;
-        Player localPlayer = PlayerManager.Instance.GetLocalPlayer();
+        Player localPlayer = PlayerRegistry.LocalPlayer;
         if (localPlayer == null) return;
         
         // spawn hit sound
@@ -172,14 +172,14 @@ public static class RockEvent
         RockEventUI.UpdateTimer(payload.SecondsRemaining);
     }
 
-    [HarmonyPatch(typeof(LevelController), "Event_Everyone_OnGameStateChanged")]
+    [HarmonyPatch(typeof(Level), "OnGameStateChanged")]
     public static class LevelControllerEventOnGamePhaseChanged
     {
         [HarmonyPostfix]
-        public static void Postfix(LevelController __instance, Dictionary<string, object> eventParams)
+        public static void Postfix(Level __instance, GameStateChanged eventParams)
         {
-            GamePhase newGamePhase = ((GameState) eventParams["newGameState"]).Phase;
-            GamePhase oldGamePhase = ((GameState) eventParams["oldGameState"]).Phase;
+            GamePhase newGamePhase = eventParams.NewGameState.Phase;
+            GamePhase oldGamePhase = eventParams.OldGameState.Phase;
             if (oldGamePhase == GamePhase.Warmup && newGamePhase != GamePhase.Warmup)
             {
                 DestroyRock(false);

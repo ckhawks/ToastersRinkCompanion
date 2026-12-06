@@ -29,7 +29,7 @@ public static class PuckScale
     public static void UpdatePuckScaleToPayload(PuckScalePayload payload)
     {
         currentPuckScale = payload.puckscale;
-        List<Puck> pucks = PuckManager.Instance.GetPucks();
+        IReadOnlyList<Puck> pucks = PuckRegistry.GetPucks();
         foreach (Puck puck in pucks)
         {
             puck.gameObject.transform.localScale = new Vector3(payload.puckscale, payload.puckscale, payload.puckscale);
@@ -41,11 +41,12 @@ public static class PuckScale
         }
     }
     
-    [HarmonyPatch(typeof(PuckManager), nameof(PuckManager.AddPuck))]
+    // b1494: PuckManager.AddPuck became the static PuckRegistry.Add (called from Puck.OnNetworkPostSpawn).
+    [HarmonyPatch(typeof(PuckRegistry), nameof(PuckRegistry.Add))]
     public static class PuckManagerAddPuckPatch
     {
         [HarmonyPostfix]
-        public static void Prefix(PuckManager __instance, Puck puck)
+        public static void Prefix(Puck puck)
         {
             if (!MessagingHandler.connectedToToastersRink) return;
             

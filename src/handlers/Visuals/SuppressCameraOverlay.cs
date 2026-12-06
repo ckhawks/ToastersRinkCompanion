@@ -30,7 +30,8 @@ public static class SuppressCameraOverlay
         _suppressUntil = Time.time + 1f; // 1 second window
     }
 
-    [HarmonyPatch(typeof(UIOverlayManager), nameof(UIOverlayManager.ShowOverlay))]
+    // b1494: UIOverlayManager became the UIOverlays view; ShowOverlay is private there.
+    [HarmonyPatch(typeof(UIOverlays), "ShowOverlay")]
     public static class ShowOverlayPatch
     {
         [HarmonyPrefix]

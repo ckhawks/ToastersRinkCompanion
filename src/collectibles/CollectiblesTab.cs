@@ -605,7 +605,7 @@ public static class CollectiblesTab
             // Show button
             var showBtn = MakeSmallButton("Show", UIHelpers.BgButton, () =>
             {
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage($"/show {serial}", false, false);
+                ChatCompat.Send($"/show {serial}");
                 ModifierPanelUI.Hide();
             });
             actionsCol.Add(showBtn);
@@ -616,7 +616,7 @@ public static class CollectiblesTab
             // somebody a skin.
             var dropBtn = MakeSmallButton("Drop", UIHelpers.BgButton, () =>
             {
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage($"/showp {serial}", false, false);
+                ChatCompat.Send($"/showp {serial}");
             });
             actionsCol.Add(dropBtn);
 

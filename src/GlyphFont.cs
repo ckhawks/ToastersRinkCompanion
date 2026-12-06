@@ -31,7 +31,7 @@ public static class GlyphFont
         }
     }
 
-    public static void ApplyStarFont(Label label)
+    public static void ApplyStarFont(TextElement label)
     {
         if (label == null) return;
         EnsureLoaded();

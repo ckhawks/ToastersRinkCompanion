@@ -203,7 +203,7 @@ public static class ForgeUI
     {
         if (root != null) return true;
 
-        VisualElement gameRoot = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        VisualElement gameRoot = GameSingleton<UIManager>.Instance?.RootVisualElement;
         if (gameRoot == null) return false;
 
         root = new VisualElement { name = "ForgeRoot" };

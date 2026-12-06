@@ -25,58 +25,6 @@ public static class ModifierPanelUI
 
     public static VisualElement GetPanelRoot() => _panel;
 
-    /// <summary>
-    /// Suppresses the game's own keybinds (P for position select, T for chat, etc.)
-    /// by setting interactingViews in GlobalStateManager.UIState.
-    /// The game checks UIState.IsInteracting (InteractingViews.Count > 0) before
-    /// processing keyboard shortcuts.
-    /// </summary>
-    private static void SetGameInputSuppressed(bool suppressed)
-    {
-        try
-        {
-            if (suppressed)
-            {
-                // Add the chat UIView to interactingViews so IsInteracting returns true
-                var chat = MonoBehaviourSingleton<UIManager>.Instance?.Chat;
-                if (chat != null)
-                {
-                    var views = new List<UIView> { chat };
-                    GlobalStateManager.SetUIState(new Dictionary<string, object>
-                    {
-                        { "interactingViews", views }
-                    });
-                }
-            }
-            else
-            {
-                // Rebuild the interacting views list the same way the game's
-                // CheckInteraction() does, so we don't clobber views (like
-                // the pause menu) that are legitimately interactive right now.
-                var uiManager = MonoBehaviourSingleton<UIManager>.Instance;
-                var viewsField = typeof(UIManager).GetField("views", BindingFlags.NonPublic | BindingFlags.Instance);
-                var gameViews = viewsField?.GetValue(uiManager) as List<UIView>;
-                var rebuilt = new List<UIView>();
-                if (gameViews != null)
-                {
-                    foreach (var v in gameViews)
-                    {
-                        if ((v.VisibilityIsInteractive && v.IsVisible) ||
-                            (v.FocusIsInteractive && v.IsFocused))
-                        {
-                            rebuilt.Add(v);
-                        }
-                    }
-                }
-                GlobalStateManager.SetUIState(new Dictionary<string, object>
-                {
-                    { "interactingViews", rebuilt }
-                });
-            }
-        }
-        catch { /* not available yet */ }
-    }
-
     public class TabDefinition
     {
         public string Name;
@@ -113,9 +61,9 @@ public static class ModifierPanelUI
         if (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count)
             SwitchToTab(_activeTabIndex);
 
-        SetGameInputSuppressed(true);
-        GlobalStateManager.SetUIState(new Dictionary<string, object> { { "isMouseRequired", true } });
-        ResetLocalPlayerInputs();
+        // Frees the cursor and blocks the game's own keybinds (P for position select, T for
+        // chat, etc.); the game releases the local player's held inputs while blocked.
+        ModInputCapture.Acquire(typeof(ModifierPanelUI));
     }
 
     public static void Hide()
@@ -131,21 +79,14 @@ public static class ModifierPanelUI
         // wasn't already open — otherwise the user needs Esc to close it.
         try
         {
-            var pauseMenu = MonoBehaviourSingleton<UIManager>.Instance?.PauseMenu;
-            if (pauseMenu == null || !pauseMenu.IsVisible)
+            if (GlobalStateManager.UINavigation.Screen != UIScreen.PauseMenu)
                 _hideFrame = Time.frameCount;
         }
         catch { _hideFrame = Time.frameCount; }
 
-        SetGameInputSuppressed(false);
-
-        // Instead of unconditionally hiding the cursor, ask the game to re-evaluate
-        // whether any of its own UIViews still need it (e.g. scoreboard, settings, chat).
-        // This prevents stealing the cursor from other open UI when closing our panel.
-        if (!AnyGameViewRequiresMouse())
-        {
-            GlobalStateManager.SetUIState(new Dictionary<string, object> { { "isMouseRequired", false } });
-        }
+        // The game re-evaluates the cursor from its own views every frame, so releasing
+        // never steals it from other open UI (scoreboard, settings, chat).
+        ModInputCapture.Release(typeof(ModifierPanelUI));
     }
 
     /// <summary>
@@ -165,57 +106,11 @@ public static class ModifierPanelUI
         return _isVisible || _hideFrame == Time.frameCount;
     }
 
-    /// <summary>
-    /// Checks whether any of the game's own UIViews currently require the mouse cursor.
-    /// Mirrors the logic in UIManager.CheckMouseRequirement().
-    /// </summary>
-    private static bool AnyGameViewRequiresMouse()
-    {
-        try
-        {
-            var uiManager = MonoBehaviourSingleton<UIManager>.Instance;
-            if (uiManager == null) return false;
-
-            var viewsField = typeof(UIManager).GetField("views", BindingFlags.NonPublic | BindingFlags.Instance);
-            if (viewsField == null) return false;
-
-            var views = viewsField.GetValue(uiManager) as List<UIView>;
-            if (views == null) return false;
-
-            foreach (var view in views)
-            {
-                if ((view.VisibilityRequiresMouse && view.IsVisible) ||
-                    (view.FocusRequiresMouse && view.IsFocused))
-                {
-                    return true;
-                }
-            }
-        }
-        catch { /* reflection failed, safe to fall through */ }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Zero out the local player's held inputs so they don't stay stuck
-    /// when the UI begins suppressing UpdateInputs().
-    /// </summary>
-    private static void ResetLocalPlayerInputs()
-    {
-        try
-        {
-            var player = MonoBehaviourSingleton<PlayerManager>.Instance?.GetLocalPlayer();
-            if (player?.PlayerInput != null)
-                player.PlayerInput.ResetInputs(player.Handedness.Value);
-        }
-        catch { /* player may not be spawned */ }
-    }
-
     private static void Setup()
     {
         if (_isSetup) return;
 
-        var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
         if (root == null) return;
 
         // Full-screen overlay (blocks clicks behind panel)

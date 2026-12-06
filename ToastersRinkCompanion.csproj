@@ -7,6 +7,9 @@
     <Authors>ToastersRinkCompanion</Authors>
     <Company>ToastersRinkCompanion</Company>
     <Product>ToastersRinkCompanion</Product>
+    <!-- Puck b1494+ loads a mod from the highest B<version> sub-folder <= the game version
+         and only treats it as compatible when the number matches exactly. -->
+    <GameBuildFolder>B1494</GameBuildFolder>
   </PropertyGroup>
 
   <!--
@@ -51,11 +54,11 @@
        game folder (Terminal), not from Steam/Finder. -->
   <Target Name="PostBuildMoveDll" AfterTargets="Build">
     <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
-      <PluginTargetDir>C:\Program Files (x86)\Steam\steamapps\common\Puck\Plugins\ToastersRinkCompanion</PluginTargetDir>
+      <PluginTargetDir>C:\Program Files (x86)\Steam\steamapps\common\Puck\Plugins\ToastersRinkCompanion\$(GameBuildFolder)</PluginTargetDir>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(OS)' != 'Windows_NT' AND '$(HOME)' != ''">
-      <PluginTargetDir>$(HOME)/Library/Application Support/Steam/steamapps/common/Puck/Plugins/ToastersRinkCompanion</PluginTargetDir>
+      <PluginTargetDir>$(HOME)/Library/Application Support/Steam/steamapps/common/Puck/Plugins/ToastersRinkCompanion/$(GameBuildFolder)</PluginTargetDir>
     </PropertyGroup>
 
     <MakeDir Directories="$(PluginTargetDir)" Condition="'$(PluginTargetDir)' != ''" />

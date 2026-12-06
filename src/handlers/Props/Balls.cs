@@ -29,7 +29,7 @@ public static class Balls
     public static void UpdateBallsToPayload(BallsPayload payload)
     {
         currentBallsEnabled = payload.enabled;
-        List<Puck> pucks = PuckManager.Instance.GetPucks();
+        IReadOnlyList<Puck> pucks = PuckRegistry.GetPucks();
 
         foreach (Puck puck in pucks)
         {

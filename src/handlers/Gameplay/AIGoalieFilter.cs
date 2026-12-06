@@ -14,12 +14,11 @@ namespace ToastersRinkCompanion.handlers;
 public static class AIGoalieFilter
 {
     private const string BotNamePrefix = "TotBot";
-    private static bool _bypassFilter = false;
 
     /// <summary>
-    /// Debug: log when any Player is added to PlayerManager to see if replay copies arrive.
+    /// Debug: log when any Player is added to PlayerRegistry to see if replay copies arrive.
     /// </summary>
-    [HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.AddPlayer))]
+    [HarmonyPatch(typeof(PlayerRegistry), nameof(PlayerRegistry.Add))]
     public static class DebugPlayerAddedPatch
     {
         [HarmonyPostfix]
@@ -28,10 +27,10 @@ public static class AIGoalieFilter
             if (!MessagingHandler.connectedToToastersRink) return;
             try
             {
-                string name = player.Username.Value.ToString();
+                string name = player.Username.ToString();
                 if (name.StartsWith(BotNamePrefix))
                 {
-                    Debug.Log($"[AIGoalieFilter] AddPlayer: {name} clientId={player.OwnerClientId} isReplay={player.IsReplay.Value} isCharSpawned={player.IsCharacterSpawned}");
+                    Debug.Log($"[AIGoalieFilter] AddPlayer: {name} clientId={player.OwnerClientId} isReplay={player.IsReplay} isCharSpawned={player.IsCharacterSpawned}");
                 }
             }
             catch { }
@@ -50,10 +49,10 @@ public static class AIGoalieFilter
             if (!MessagingHandler.connectedToToastersRink) return;
             try
             {
-                string name = __instance.Username.Value.ToString();
+                string name = __instance.Username.ToString();
                 if (name.StartsWith(BotNamePrefix))
                 {
-                    Debug.Log($"[AIGoalieFilter] OnNetworkPostSpawn: {name} clientId={__instance.OwnerClientId} isReplay={__instance.IsReplay.Value}");
+                    Debug.Log($"[AIGoalieFilter] OnNetworkPostSpawn: {name} clientId={__instance.OwnerClientId} isReplay={__instance.IsReplay}");
                 }
             }
             catch { }
@@ -179,22 +178,20 @@ public static class AIGoalieFilter
     /// </summary>
     public static void Setup()
     {
-        EventManager.AddEventListener(
-            "Event_Everyone_OnPlayerBodySpawned",
-            new Action<Dictionary<string, object>>(OnPlayerBodySpawned));
+        ModEvents.Subscribe<PlayerBodySpawned>(OnPlayerBodySpawned);
     }
 
-    private static void OnPlayerBodySpawned(Dictionary<string, object> message)
+    private static void OnPlayerBodySpawned(PlayerBodySpawned message)
     {
         try
         {
-            var playerBody = message["playerBody"] as PlayerBody;
+            var playerBody = message.PlayerBody;
             if (playerBody == null) return;
 
             Player player = playerBody.Player;
             if (player == null) return;
 
-            string name = player.Username.Value.ToString();
+            string name = player.Username.ToString();
             if (!name.StartsWith(BotNamePrefix)) return;
 
             PlayerHead playerHead = playerBody.PlayerMesh?.PlayerHead;
@@ -274,7 +271,7 @@ public static class AIGoalieFilter
             Player player = playerBody?.Player;
             if (player == null) return;
 
-            string name = player.Username.Value.ToString();
+            string name = player.Username.ToString();
             if (!name.StartsWith(BotNamePrefix)) return;
 
             ApplyRobotAppearance(playerHead, player);
@@ -285,21 +282,36 @@ public static class AIGoalieFilter
 
     public static bool IsAIGoalie(Player player)
     {
-        if (_bypassFilter) return false;
         if (!MessagingHandler.connectedToToastersRink) return false;
         if (player == null) return false;
         try
         {
             // Don't filter replay copies - they need to be visible during replays
-            if (player.IsReplay.Value) return false;
-            string username = player.Username.Value.ToString();
+            if (player.IsReplay) return false;
+            string username = player.Username.ToString();
             return username.StartsWith(BotNamePrefix);
         }
         catch { return false; }
     }
 
     /// <summary>
-    /// Retroactively remove any AI goalies that were added to the scoreboard
+    /// Players without AI goalies. b1494 has no PlayerManager.GetPlayers to patch (the static
+    /// PlayerRegistry getters are too small to patch reliably), so the companion's own player
+    /// lists filter through this instead.
+    /// </summary>
+    public static List<Player> Filter(IEnumerable<Player> players)
+    {
+        if (players == null) return new List<Player>();
+        return players.Where(p => !IsAIGoalie(p)).ToList();
+    }
+
+    private static readonly FieldInfo ScoreboardPlayerRowsField =
+        AccessTools.Field(typeof(UIScoreboard), "playerRows");
+    private static readonly MethodInfo ScoreboardStyleServerMethod =
+        AccessTools.Method(typeof(UIScoreboard), "StyleServer");
+
+    /// <summary>
+    /// Retroactively hide any AI goalies that were added to the scoreboard
     /// before we detected this is a Toaster's Rink server.
     /// Call this right after connectedToToastersRink becomes true.
     /// </summary>
@@ -307,35 +319,12 @@ public static class AIGoalieFilter
     {
         try
         {
-            var scoreboard = UnityEngine.Object.FindObjectOfType<UIScoreboard>();
-            if (scoreboard == null) return;
+            var scoreboard = UiViews.Get<UIScoreboard>();
+            if (scoreboard == null || !scoreboard.IsInitialized) return;
 
-            // Temporarily bypass our own filter so GetPlayers returns the bots
-            List<Player> players;
-            _bypassFilter = true;
-            try { players = PlayerManager.Instance.GetPlayers(true); }
-            finally { _bypassFilter = false; }
-
-            foreach (var player in players)
-            {
-                if (player == null) continue;
-                try
-                {
-                    if (player.IsReplay.Value) continue;
-                    string username = player.Username.Value.ToString();
-                    if (username.StartsWith(BotNamePrefix))
-                    {
-                        scoreboard.RemovePlayer(player);
-                        Debug.Log($"[AIGoalieFilter] Retroactively removed {username} from scoreboard");
-                    }
-                }
-                catch { }
-            }
-
-            // Update the player count in the scoreboard header
-            scoreboard.StyleServer(
-                NetworkBehaviourSingleton<ServerManager>.Instance.Server.Value,
-                PlayerManager.Instance.GetPlayers(false).Count);
+            InstallScoreboardFilter(scoreboard);
+            (ScoreboardPlayerRowsField?.GetValue(scoreboard) as TableRows<Player>)?.Filter();
+            StyleScoreboardServer(scoreboard);
         }
         catch (System.Exception e)
         {
@@ -343,49 +332,47 @@ public static class AIGoalieFilter
         }
     }
 
+    private static void InstallScoreboardFilter(UIScoreboard scoreboard)
+    {
+        var rows = ScoreboardPlayerRowsField?.GetValue(scoreboard) as TableRows<Player>;
+        rows?.SetFilter(player => !IsAIGoalie(player));
+    }
+
+    // Rewrites the "players/max" header with the bot-free count.
+    private static void StyleScoreboardServer(UIScoreboard scoreboard)
+    {
+        if (!MessagingHandler.connectedToToastersRink || ScoreboardStyleServerMethod == null) return;
+        int count = Filter(PlayerRegistry.GetPlayers(false)).Count;
+        ScoreboardStyleServerMethod.Invoke(scoreboard, new object[] { GlobalStateManager.Server, count });
+    }
+
     /// <summary>
-    /// Prevent AI goalies from being added to the tab scoreboard.
+    /// Hide AI goalies from the tab scoreboard. b1494's scoreboard reconciles its rows from
+    /// PlayerRegistry on every repaint; its TableRows applies a row filter on each update,
+    /// so installing one when the view initializes (and after each UI reload) is enough.
     /// </summary>
-    [HarmonyPatch(typeof(UIScoreboard), nameof(UIScoreboard.AddPlayer))]
+    [HarmonyPatch(typeof(UIScoreboard), "Initialize")]
     public static class HideFromScoreboardPatch
     {
-        [HarmonyPrefix]
-        public static bool Prefix(Player player)
+        [HarmonyPostfix]
+        public static void Postfix(UIScoreboard __instance)
         {
-            return !IsAIGoalie(player);
+            try { InstallScoreboardFilter(__instance); }
+            catch (Exception e) { Debug.LogError($"[AIGoalieFilter] Scoreboard filter install failed: {e.Message}"); }
         }
     }
 
     /// <summary>
-    /// Exclude AI goalies from PlayerManager.GetPlayers() on the client side.
-    /// This fixes the player count in the scoreboard header and the companion PlayersTab.
+    /// Fix the player count in the scoreboard header after each repaint.
     /// </summary>
-    [HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.GetPlayers))]
-    public static class ExcludeFromPlayerListPatch
+    [HarmonyPatch(typeof(UIScoreboard), "Render")]
+    public static class ScoreboardPlayerCountPatch
     {
         [HarmonyPostfix]
-        public static void Postfix(ref List<Player> __result, bool includeReplay)
+        public static void Postfix(UIScoreboard __instance)
         {
-            int before = __result.Count;
-            __result = __result.Where(p => !IsAIGoalie(p)).ToList();
-            int after = __result.Count;
-            if (before != after && includeReplay)
-            {
-                Debug.Log($"[AIGoalieFilter] GetPlayers(includeReplay={includeReplay}): filtered {before - after} AI goalies, {after} remaining");
-            }
-        }
-    }
-
-    /// <summary>
-    /// Exclude AI goalies from PlayerManager.GetSpawnedPlayers() on the client side.
-    /// </summary>
-    [HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.GetSpawnedPlayers))]
-    public static class ExcludeFromSpawnedPlayerListPatch
-    {
-        [HarmonyPostfix]
-        public static void Postfix(ref List<Player> __result)
-        {
-            __result = __result.Where(p => !IsAIGoalie(p)).ToList();
+            try { StyleScoreboardServer(__instance); }
+            catch (Exception e) { Debug.LogError($"[AIGoalieFilter] Scoreboard header restyle failed: {e.Message}"); }
         }
     }
 }

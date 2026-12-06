@@ -14,7 +14,8 @@ public static class ClientChat
     public static SpectatorCamera SpectatorCamera;
     public static PlayerCamera PlayerCamera;
     
-    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.Client_SendChatMessage))]
+    // Private since b1494; still the single funnel for typed chat (ChatMessageSendRequested).
+    [HarmonyPatch(typeof(ChatManager), "Client_SendChatMessage")]
     public class UIChatPatch
     {
         [HarmonyPrefix]
@@ -83,16 +84,16 @@ public static class ClientChat
                 Player targetPlayer = null;
                 if (int.TryParse(args[1], out playerNumber))
                 {
-                    targetPlayer = PlayerManager.Instance.GetPlayerByNumber(playerNumber);
+                    targetPlayer = PlayerLookup.GetPlayerByNumber(playerNumber);
                     
                     // if we found one player, let's make sure there isn't another one
                     if (targetPlayer != null)
                     {
-                        List<Player> players = PlayerManager.Instance.GetPlayers();
+                        IReadOnlyList<Player> players = PlayerRegistry.GetPlayers();
                         bool foundPlayer = false;
                         foreach (Player player in players)
                         {
-                            if (player.Number.Value == playerNumber)
+                            if (player.Number == playerNumber)
                             {
                                 if (foundPlayer)
                                 {
@@ -111,7 +112,7 @@ public static class ClientChat
                 if (targetPlayer == null)
                 {
                     nameArg = string.Join(" ", args[new Range(1, args.Length)]);
-                    targetPlayer = PlayerManager.Instance.GetPlayerByUsername(nameArg);
+                    targetPlayer = PlayerRegistry.GetPlayerByUsername(nameArg);
                 }
                 
                 // if no player found
@@ -123,7 +124,7 @@ public static class ClientChat
                 }
 
                 WatchPucksOf.target = targetPlayer;
-                Plugin.AddLocalChatMessage($"<size=18><color=green><b>WATCH PUCKS OF</b></color>  Watching pucks for <b>{targetPlayer.Username.Value.ToString()}</b>...");
+                Plugin.AddLocalChatMessage($"<size=18><color=green><b>WATCH PUCKS OF</b></color>  Watching pucks for <b>{targetPlayer.Username.ToString()}</b>...");
                 return false;
             }
 

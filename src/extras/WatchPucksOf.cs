@@ -37,18 +37,18 @@ public static class WatchPucksOf
             // If they're pressing track input (left click), and not pressing right click
             if (__instance.TrackInput.ClientValue && !__instance.LookInput.ClientValue)
             {
-                Puck puck = MonoBehaviourSingleton<PuckManager>.Instance.GetPlayerPuck(target.OwnerClientId); // the secret sauce
+                Puck puck = PuckRegistry.GetPlayerPuck(target.OwnerClientId); // the secret sauce
                 if (!puck)
                 {
-                    puck = MonoBehaviourSingleton<PuckManager>.Instance.GetPuck(false);
+                    puck = PuckRegistry.GetPuck(false);
                 }
                 PlayerCamera playerCamera = __instance.Player.PlayerCamera;
                 PlayerBody playerBody = __instance.Player.PlayerBody;
                 if (puck && playerCamera && playerBody)
                 {
                     Quaternion quaternion = Quaternion.LookRotation(puck.transform.position - playerCamera.transform.position);
-                    Vector3 vector = Utils.WrapEulerAngles((Quaternion.Inverse(playerBody.transform.rotation) * quaternion).eulerAngles);
-                    vector = Utils.Vector2Clamp(vector, minimumLookAngle, maximumLookAngle);
+                    Vector3 vector = VectorMath.WrapEulerAngles((Quaternion.Inverse(playerBody.transform.rotation) * quaternion).eulerAngles);
+                    vector = VectorMath.Vector2Clamp(vector, minimumLookAngle, maximumLookAngle);
                     __instance.LookAngleInput.ClientValue = Vector3.LerpUnclamped(__instance.LookAngleInput.ClientValue, vector, deltaTime * 10f);
                 }
 
@@ -60,7 +60,7 @@ public static class WatchPucksOf
             {
                 Vector2 vector2 = InputManager.StickAction.ReadValue<Vector2>();
                 Vector2 vector3 = new Vector2(-vector2.y * (SettingsManager.LookSensitivity / 2f), vector2.x * (SettingsManager.LookSensitivity / 2f));
-                __instance.LookAngleInput.ClientValue = Utils.Vector2Clamp(__instance.LookAngleInput.ClientValue + vector3, minimumLookAngle, maximumLookAngle);
+                __instance.LookAngleInput.ClientValue = VectorMath.Vector2Clamp(__instance.LookAngleInput.ClientValue + vector3, minimumLookAngle, maximumLookAngle);
                 return false;
             }
             // if not left click
@@ -82,18 +82,18 @@ public static class WatchPucksOf
 //     // if left click and no right click
 //     if (this.TrackInput.ClientValue && !this.LookInput.ClientValue)
 //     {
-//         Puck puck = MonoBehaviourSingleton<PuckManager>.Instance.GetPlayerPuck(base.OwnerClientId);
+//         Puck puck = PuckRegistry.GetPlayerPuck(base.OwnerClientId);
 //         if (!puck)
 //         {
-//             puck = MonoBehaviourSingleton<PuckManager>.Instance.GetPuck(false);
+//             puck = PuckRegistry.GetPuck(false);
 //         }
 //         PlayerCamera playerCamera = this.Player.PlayerCamera;
 //         PlayerBody playerBody = this.Player.PlayerBody;
 //         if (puck && playerCamera && playerBody)
 //         {
 //             Quaternion quaternion = Quaternion.LookRotation(puck.transform.position - playerCamera.transform.position);
-//             Vector3 vector = Utils.WrapEulerAngles((Quaternion.Inverse(playerBody.transform.rotation) * quaternion).eulerAngles);
-//             vector = Utils.Vector2Clamp(vector, this.minimumLookAngle, this.maximumLookAngle);
+//             Vector3 vector = VectorMath.WrapEulerAngles((Quaternion.Inverse(playerBody.transform.rotation) * quaternion).eulerAngles);
+//             vector = VectorMath.Vector2Clamp(vector, this.minimumLookAngle, this.maximumLookAngle);
 //             this.LookAngleInput.ClientValue = Vector3.LerpUnclamped(this.LookAngleInput.ClientValue, vector, deltaTime * 10f);
 //         }
 //     }
@@ -102,7 +102,7 @@ public static class WatchPucksOf
 //     {
 //         Vector2 vector2 = InputManager.StickAction.ReadValue<Vector2>();
 //         Vector2 vector3 = new Vector2(-vector2.y * (SettingsManager.LookSensitivity / 2f), vector2.x * (SettingsManager.LookSensitivity / 2f));
-//         this.LookAngleInput.ClientValue = Utils.Vector2Clamp(this.LookAngleInput.ClientValue + vector3, this.minimumLookAngle, this.maximumLookAngle);
+//         this.LookAngleInput.ClientValue = VectorMath.Vector2Clamp(this.LookAngleInput.ClientValue + vector3, this.minimumLookAngle, this.maximumLookAngle);
 //         return;
 //     }
 //     // if not left click

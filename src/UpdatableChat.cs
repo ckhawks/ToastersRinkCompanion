@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using HarmonyLib;
 using Newtonsoft.Json;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 namespace ToastersRinkCompanion;
 
@@ -12,8 +11,8 @@ public static class UpdatableChat
     private const string THINKING_PLACEHOLDER = "{{THINKING}}";
     private const float ANIMATION_INTERVAL = 0.4f;
 
-    // Map message IDs to their Label elements
-    private static readonly Dictionary<string, Label> _messageLabels = new Dictionary<string, Label>();
+    // Map message IDs to their chat messages (rows are keyed by ChatMessage reference)
+    private static readonly Dictionary<string, ChatMessage> _messages = new Dictionary<string, ChatMessage>();
 
     // Track messages that are animating: id -> (templateText, lastUpdateTime, dotState)
     private static readonly Dictionary<string, ThinkingState> _thinkingMessages = new Dictionary<string, ThinkingState>();
@@ -113,55 +112,31 @@ public static class UpdatableChat
 
     private static void CreateUpdatableMessage(string id, string text)
     {
-        var uiChat = MonoBehaviourSingleton<UIManager>.Instance.Chat;
-        if (uiChat == null)
-        {
-            Plugin.LogError("UpdatableChat: MonoBehaviourSingleton<UIManager>.Instance.Chat is null");
-            return;
-        }
-
         // Check if this message has the thinking placeholder
         bool isThinking = text.Contains(THINKING_PLACEHOLDER);
         string displayText = isThinking ? text.Replace(THINKING_PLACEHOLDER, "<color=orange><i>Thinking</i></color>") : text;
 
-        // Add the message
-        uiChat.AddChatMessage(new ChatMessage { Content = displayText, IsSystem = true }, Units.Metric, false);
-
-        // Play notification sound
-        MonoBehaviourSingleton<UIManager>.Instance.PlayNotificationSound();
-
-        // Grab the last added UIChatMessage's label via the uiChatMessages list
-        var uiChatMessages = AccessTools.Field(typeof(UIChat), "uiChatMessages")?.GetValue(uiChat) as System.Collections.IList;
-        if (uiChatMessages != null && uiChatMessages.Count > 0)
+        // Add the message (ChatManager plays the notification sound)
+        var chatMessage = ChatCompat.AddSystemMessage(displayText);
+        if (chatMessage == null)
         {
-            var lastMessage = uiChatMessages[uiChatMessages.Count - 1];
-            var labelField = AccessTools.Field(lastMessage.GetType(), "label");
-            var label = labelField?.GetValue(lastMessage) as Label;
-            if (label != null)
-            {
-                _messageLabels[id] = label;
-                Plugin.Log($"UpdatableChat: Created message with id '{id}'");
-
-                // Start animation if this is a thinking message
-                if (isThinking)
-                {
-                    _thinkingMessages[id] = new ThinkingState
-                    {
-                        TemplateText = text,
-                        LastUpdateTime = Time.time,
-                        DotState = 0
-                    };
-                    Plugin.Log($"UpdatableChat: Started thinking animation for id '{id}'");
-                }
-            }
-            else
-            {
-                Plugin.LogError("UpdatableChat: Could not access label from UIChatMessage");
-            }
+            Plugin.LogError("UpdatableChat: ChatManager is not available");
+            return;
         }
-        else
+
+        _messages[id] = chatMessage;
+        Plugin.Log($"UpdatableChat: Created message with id '{id}'");
+
+        // Start animation if this is a thinking message
+        if (isThinking)
         {
-            Plugin.LogError("UpdatableChat: Could not access uiChatMessages list");
+            _thinkingMessages[id] = new ThinkingState
+            {
+                TemplateText = text,
+                LastUpdateTime = Time.time,
+                DotState = 0
+            };
+            Plugin.Log($"UpdatableChat: Started thinking animation for id '{id}'");
         }
     }
 
@@ -174,17 +149,17 @@ public static class UpdatableChat
             Plugin.Log($"UpdatableChat: Stopped thinking animation for id '{id}'");
         }
 
-        if (!_messageLabels.TryGetValue(id, out var label))
+        if (!_messages.TryGetValue(id, out var chatMessage))
         {
             Plugin.Log($"UpdatableChat: No message found with id '{id}' (may have been removed from history)");
             return;
         }
 
-        // Check if label is still valid and in the visual tree
-        if (label == null || label.panel == null)
+        // Check if the message is still in the chat history
+        if (!ChatCompat.IsInHistory(chatMessage))
         {
-            Plugin.Log($"UpdatableChat: Label for id '{id}' is no longer valid, removing from tracking");
-            _messageLabels.Remove(id);
+            Plugin.Log($"UpdatableChat: Message for id '{id}' is no longer in chat, removing from tracking");
+            _messages.Remove(id);
             return;
         }
 
@@ -200,53 +175,8 @@ public static class UpdatableChat
             text = text.Replace(THINKING_PLACEHOLDER, "<color=orange><i>Thinking</i></color>");
         }
 
-        label.text = text;
-
-        // Fade the chat back in so the update is visible
-        ShowSingleChatMessage(label);
-    }
-
-    private static void ShowSingleChatMessage(Label label)
-    {
-        var uiChat = MonoBehaviourSingleton<UIManager>.Instance.Chat;
-        if (uiChat == null || label == null) return;
-
-        // Find the UIChatMessage that owns this label
-        var uiChatMessages = AccessTools.Field(typeof(UIChat), "uiChatMessages")?.GetValue(uiChat) as System.Collections.IList;
-        if (uiChatMessages == null) return;
-
-        object targetMessage = null;
-        var labelField = typeof(UIChatMessage).GetField("label",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-
-        foreach (var msg in uiChatMessages)
-        {
-            var msgLabel = labelField?.GetValue(msg) as Label;
-            if (msgLabel == label)
-            {
-                targetMessage = msg;
-                break;
-            }
-        }
-
-        if (targetMessage == null) return;
-
-        // Update the ChatMessage timestamp so the expiry timer resets
-        var chatMsgField = AccessTools.Field(typeof(UIChatMessage), "ChatMessage");
-        if (chatMsgField != null)
-        {
-            var chatMsg = (ChatMessage)chatMsgField.GetValue(targetMessage);
-            chatMsg.Timestamp = Utils.GetTimestamp();
-            chatMsgField.SetValue(targetMessage, chatMsg);
-        }
-
-        // Call Focus() to make it visible again (removes "blurred" class)
-        var focusMethod = AccessTools.Method(typeof(UIChatMessage), "Focus");
-        focusMethod?.Invoke(targetMessage, null);
-
-        // Restart the expiry tween with the new timestamp
-        var startExpiryMethod = AccessTools.Method(typeof(UIChatMessage), "StartExpiryTween");
-        startExpiryMethod?.Invoke(targetMessage, null);
+        // Fade the chat message back in so the update is visible
+        ChatCompat.SetSystemMessageText(chatMessage, text, refocus: true);
     }
 
     private static void RemoveMessage(string id)
@@ -257,21 +187,19 @@ public static class UpdatableChat
             _thinkingMessages.Remove(id);
         }
 
-        if (!_messageLabels.TryGetValue(id, out var label))
+        if (!_messages.TryGetValue(id, out var chatMessage))
         {
             Plugin.Log($"UpdatableChat: No message found with id '{id}' to remove");
             return;
         }
 
-        // Check if label is still valid
-        if (label != null && label.panel != null)
+        if (ChatCompat.IsInHistory(chatMessage))
         {
-            // Hide the label
-            label.style.display = DisplayStyle.None;
-            Plugin.Log($"UpdatableChat: Removed/hid message with id '{id}'");
+            ChatCompat.RemoveMessage(chatMessage);
+            Plugin.Log($"UpdatableChat: Removed message with id '{id}'");
         }
 
-        _messageLabels.Remove(id);
+        _messages.Remove(id);
     }
 
     // Called from UIChat.Update patch to animate thinking messages
@@ -290,8 +218,8 @@ public static class UpdatableChat
             // Check if enough time has passed for next animation frame
             if (currentTime - state.LastUpdateTime < ANIMATION_INTERVAL) continue;
 
-            // Check if label still exists
-            if (!_messageLabels.TryGetValue(id, out var label) || label == null || label.panel == null)
+            // Check if the message still exists
+            if (!_messages.TryGetValue(id, out var chatMessage) || !ChatCompat.IsInHistory(chatMessage))
             {
                 toRemove.Add(id);
                 continue;
@@ -311,23 +239,23 @@ public static class UpdatableChat
                 _ => ""
             };
 
-            // Update the label with animated text
+            // Update the message with animated text
             string animatedText = state.TemplateText.Replace(THINKING_PLACEHOLDER, $"<color=orange><i>Thinking{dots}</i></color>");
-            label.text = animatedText;
+            ChatCompat.SetSystemMessageText(chatMessage, animatedText, refocus: false);
         }
 
         // Clean up invalid entries
         foreach (var id in toRemove)
         {
             _thinkingMessages.Remove(id);
-            _messageLabels.Remove(id);
+            _messages.Remove(id);
         }
     }
 
     // Call this on disconnect to clean up
     public static void Clear()
     {
-        _messageLabels.Clear();
+        _messages.Clear();
         _thinkingMessages.Clear();
         Plugin.Log("UpdatableChat: Cleared all tracked messages");
     }

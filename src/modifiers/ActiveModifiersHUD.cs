@@ -27,7 +27,7 @@ public static class ActiveModifiersHUD
     {
         if (_isSetup) return;
 
-        var root = MonoBehaviourSingleton<UIManager>.Instance.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance.RootVisualElement;
         if (root == null) return;
 
         _container = new VisualElement();

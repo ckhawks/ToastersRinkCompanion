@@ -48,7 +48,7 @@ public static class PlayersTab
         header.style.marginBottom = 12;
         content.Add(header);
 
-        var players = PlayerManager.Instance.GetPlayers();
+        var players = ToastersRinkCompanion.handlers.AIGoalieFilter.Filter(PlayerRegistry.GetPlayers());
         if (players == null || players.Count == 0)
         {
             var empty = new Label("No players connected.");
@@ -60,7 +60,7 @@ public static class PlayersTab
 
         var sorted = players
             .OrderBy(p => p.Team == PlayerTeam.Blue ? 0 : p.Team == PlayerTeam.Red ? 1 : p.Team == PlayerTeam.Spectator ? 3 : 2)
-            .ThenBy(p => p.Number.Value).ToList();
+            .ThenBy(p => p.Number).ToList();
 
         PlayerTeam lastTeam = (PlayerTeam)(-1);
         foreach (var player in sorted)
@@ -107,9 +107,9 @@ public static class PlayersTab
 
     private static void BuildPlayerRow(VisualElement parent, Player player)
     {
-        string username = player.Username.Value.ToString();
-        string steamId = player.SteamId.Value.ToString();
-        int number = player.Number.Value;
+        string username = player.Username.ToString();
+        string steamId = player.SteamId.ToString();
+        int number = player.Number;
         string position = player.PlayerPosition != null ? player.PlayerPosition.Name : "";
 
         Color teamColor;
@@ -293,9 +293,9 @@ public static class PlayersTab
         }
 
         // Ping
-        var pingLabel = new Label($"{player.Ping.Value}ms");
+        var pingLabel = new Label($"{player.Ping}ms");
         pingLabel.style.fontSize = 12;
-        pingLabel.style.color = player.Ping.Value > 100
+        pingLabel.style.color = player.Ping > 100
             ? new StyleColor(new Color(0.9f, 0.6f, 0.1f))
             : new StyleColor(UIHelpers.TextSecondary);
         pingLabel.style.minWidth = 45;

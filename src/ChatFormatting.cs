@@ -199,11 +199,14 @@ public static class ChatFormatting
     // Insert a star Label (using a font that has the ★ glyph) as a sibling of the
     // message's text Label when the sender has a match-star rank. The B323 default
     // chat font lacks the Misc Symbols block so ★ won't render inline via rich text.
-    [HarmonyPatch(typeof(UIChat), "AddChatMessage")]
+    // b1494 builds one row per ChatMessage in UIChat.CreateChatMessageRow and re-queries the
+    // row's first Label on every repaint, so the star is a TextElement (not a Label) to keep
+    // the game writing into the message label.
+    [HarmonyPatch(typeof(UIChat), "CreateChatMessageRow")]
     public class AddChatMessagePatch
     {
         [HarmonyPostfix]
-        public static void Postfix(UIChat __instance, ChatMessage chatMessage)
+        public static void Postfix(ChatMessage chatMessage, UIChatMessage __result)
         {
             if (!MessagingHandler.connectedToToastersRink) return;
             if (chatMessage.IsSystem || chatMessage.SteamID == null) return;
@@ -212,11 +215,7 @@ public static class ChatFormatting
             int starRank = ToastersRinkCompanion.modifiers.MatchStarsStore.RankBySteamId(steamId);
             if (starRank < 1 || starRank > 3) return;
 
-            var uiChatMessages = AccessTools.Field(typeof(UIChat), "uiChatMessages")?.GetValue(__instance) as System.Collections.IList;
-            if (uiChatMessages == null || uiChatMessages.Count == 0) return;
-
-            var lastMessage = uiChatMessages[uiChatMessages.Count - 1];
-            var textLabel = AccessTools.Field(lastMessage.GetType(), "label")?.GetValue(lastMessage) as Label;
+            var textLabel = __result?.VisualElement?.Q<Label>();
             if (textLabel == null) return;
 
             var parent = textLabel.parent;
@@ -229,7 +228,7 @@ public static class ChatFormatting
                 _ => new UnityEngine.Color32(0xCD, 0x7F, 0x32, 0xFF),
             };
 
-            var starLabel = new Label("★");
+            var starLabel = new TextElement { text = "★" };
             GlyphFont.ApplyStarFont(starLabel);
             starLabel.style.color = new StyleColor(color);
             starLabel.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Bold;
@@ -282,8 +281,9 @@ public static class ChatFormatting
                 rolePrefix.Append(' ');
             }
 
-            string teamColoredName = StringUtils.WrapInTeamColor(
-                chatMessage.Username.ToString(), chatMessage.Team.Value);
+            string teamColoredName = PlayerUtils.WrapInTeamColor(
+                PlayerUtils.GetDisplayName(steamId, chatMessage.Number, chatMessage.Username.ToString()),
+                chatMessage.Team.Value);
             string teamSuffix = FormatTeamSuffix(steamId);
 
             __result = teamChatPrefix + rolePrefix + teamColoredName + teamSuffix + ": ";

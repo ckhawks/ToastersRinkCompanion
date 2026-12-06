@@ -124,8 +124,8 @@ public static class StarPlayerGlow
         if (playerBody == null || playerBody.Player == null) return;
 
         var player = playerBody.Player;
-        bool isReplay = player.IsReplay != null && player.IsReplay.Value;
-        string user = player.Username.Value.ToString();
+        bool isReplay = player.IsReplay;
+        string user = player.Username.ToString();
 
         // Resolve the effective team. Replay clones' Player.GameState may not have
         // synced yet at customization time — fall back to the original (live) player
@@ -134,7 +134,7 @@ public static class StarPlayerGlow
         if (isReplay && effectiveTeam == PlayerTeam.None)
         {
             ulong originalClientId = player.OwnerClientId - 1337UL;
-            var original = PlayerManager.Instance?.GetPlayerByClientId(originalClientId);
+            var original = PlayerRegistry.GetPlayerByClientId(originalClientId);
             if (original != null) effectiveTeam = original.Team;
         }
 
@@ -146,7 +146,7 @@ public static class StarPlayerGlow
         if (_currentMode == GlowMode.Stars)
         {
             if (player.SteamId == null) return;
-            string steamId = player.SteamId.Value.ToString();
+            string steamId = player.SteamId.ToString();
             int rank = MatchStarsStore.RankBySteamId(steamId);
             if (rank == 0) return;
 
@@ -160,7 +160,7 @@ public static class StarPlayerGlow
 
         // Celebration modes: only highlight the goal scorer
         if (player.SteamId == null) return;
-        string celSteamId = player.SteamId.Value.ToString();
+        string celSteamId = player.SteamId.ToString();
         if (string.IsNullOrEmpty(_lastScorerSteamId) || celSteamId != _lastScorerSteamId) return;
 
         if (!isReplay && player.IsLocalPlayer) return;
@@ -195,10 +195,7 @@ public static class StarPlayerGlow
 
     private static GlowMode InferModeFromCurrentPhase()
     {
-        var gm = NetworkBehaviourSingleton<GameManager>.Instance;
-        if (gm == null) return GlowMode.None;
-
-        var phase = gm.GameState.Value.Phase;
+        var phase = GlobalStateManager.GameState.Phase;
         return phase switch
         {
             GamePhase.Warmup => GlowMode.Stars,
@@ -283,16 +280,16 @@ public static class StarPlayerGlow
     // Phase tracking
     // ---------------------------------------------------------------
 
-    [HarmonyPatch(typeof(LevelController), "Event_Everyone_OnGameStateChanged")]
+    [HarmonyPatch(typeof(Level), "OnGameStateChanged")]
     public static class StarGlowPhaseChangedPatch
     {
         [HarmonyPostfix]
-        public static void Postfix(Dictionary<string, object> eventParams)
+        public static void Postfix(GameStateChanged eventParams)
         {
             try
             {
-                GamePhase newPhase = ((GameState)eventParams["newGameState"]).Phase;
-                GamePhase oldPhase = ((GameState)eventParams["oldGameState"]).Phase;
+                GamePhase newPhase = eventParams.NewGameState.Phase;
+                GamePhase oldPhase = eventParams.OldGameState.Phase;
                 if (oldPhase == newPhase) return;
 
                 GlowMode nextMode = newPhase switch
@@ -364,13 +361,10 @@ public static class StarPlayerGlow
 
         RemoveAll();
 
-        var playerManager = PlayerManager.Instance;
-        if (playerManager == null) { Plugin.LogError("[StarPlayerGlow] PlayerManager.Instance null"); return; }
-
-        var players = playerManager.GetPlayers();
+        var players = PlayerRegistry.GetPlayers();
         if (players == null) { Plugin.LogError("[StarPlayerGlow] GetPlayers() null"); return; }
 
-        var localPlayer = playerManager.GetLocalPlayer();
+        var localPlayer = PlayerRegistry.LocalPlayer;
         int applied = 0;
 
         foreach (var player in players)
@@ -379,7 +373,7 @@ public static class StarPlayerGlow
             if (player == localPlayer) continue;
             if (player.SteamId == null) continue;
 
-            string steamId = player.SteamId.Value.ToString();
+            string steamId = player.SteamId;
             int rank = MatchStarsStore.RankBySteamId(steamId);
             if (rank == 0) continue;
 
@@ -409,10 +403,7 @@ public static class StarPlayerGlow
 
         RemoveAll();
 
-        var playerManager = PlayerManager.Instance;
-        if (playerManager == null) return;
-
-        var localPlayer = playerManager.GetLocalPlayer();
+        var localPlayer = PlayerRegistry.LocalPlayer;
 
         Color color = mode == GlowMode.BlueCelebration
             ? TeamColorAccess.BlueTeamColor
@@ -421,13 +412,13 @@ public static class StarPlayerGlow
         int applied = 0;
 
         // Walk all spawned players (live + replay) and highlight only the scorer.
-        foreach (var player in playerManager.GetSpawnedPlayers())
+        foreach (var player in PlayerLookup.GetSpawnedPlayers())
         {
             if (player == null) continue;
             if (player.SteamId == null) continue;
-            if (player.SteamId.Value.ToString() != _lastScorerSteamId) continue;
+            if (player.SteamId != _lastScorerSteamId) continue;
 
-            bool isReplay = player.IsReplay != null && player.IsReplay.Value;
+            bool isReplay = player.IsReplay;
             if (!isReplay && player == localPlayer) continue;
 
             ApplyToPlayer(player, color);
@@ -438,13 +429,13 @@ public static class StarPlayerGlow
         // the live player's OwnerClientId offset).
         try
         {
-            var replays = playerManager.GetReplayPlayers();
+            var replays = PlayerRegistry.GetReplayPlayers();
             if (replays != null)
             {
                 foreach (var rp in replays)
                 {
                     if (rp == null || rp.SteamId == null) continue;
-                    if (rp.SteamId.Value.ToString() != _lastScorerSteamId) continue;
+                    if (rp.SteamId != _lastScorerSteamId) continue;
 
                     ApplyToPlayer(rp, color);
                     applied++;
@@ -471,14 +462,14 @@ public static class StarPlayerGlow
         Transform searchRoot = player.PlayerBody != null ? player.PlayerBody.transform : player.transform;
         if (searchRoot == null)
         {
-            Plugin.Log($"[StarPlayerGlow] ApplyToPlayer: no transform for {player.Username.Value}");
+            Plugin.Log($"[StarPlayerGlow] ApplyToPlayer: no transform for {player.Username}");
             return;
         }
 
         var sourceRenderers = searchRoot.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
         if (sourceRenderers == null || sourceRenderers.Length == 0)
         {
-            Plugin.Log($"[StarPlayerGlow] ApplyToPlayer: {player.Username.Value} — no MeshRenderers under '{searchRoot.name}'");
+            Plugin.Log($"[StarPlayerGlow] ApplyToPlayer: {player.Username} — no MeshRenderers under '{searchRoot.name}'");
             return;
         }
 
@@ -496,7 +487,7 @@ public static class StarPlayerGlow
             visibleRenderers.Add(r);
         }
 
-        string steamId = player.SteamId.Value.ToString();
+        string steamId = player.SteamId.ToString();
 
         // If we already have overlays for this player, destroy them first. PlayerBody.ApplyCustomizations
         // can run multiple times (notably when ToasterReskinLoader swaps male/female body variants),
@@ -561,8 +552,8 @@ public static class StarPlayerGlow
             created++;
         }
 
-        bool isReplayClone = player.IsReplay != null && player.IsReplay.Value;
-        Plugin.Log($"[StarPlayerGlow]   {player.Username.Value}: {created} overlay(s) from " +
+        bool isReplayClone = player.IsReplay;
+        Plugin.Log($"[StarPlayerGlow]   {player.Username}: {created} overlay(s) from " +
                    $"{visibleRenderers.Count} visible / {sourceRenderers.Length} total MeshRenderer(s) " +
                    $"(skippedHidden={skippedHidden} layer={sourceRenderers[0].gameObject.layer} isReplay={isReplayClone})");
 

@@ -31,7 +31,7 @@ public static class RockEventUI
 
     private static void Setup(UIHUD uiHud)
     {
-        VisualElement rootVisualElement = MonoBehaviourSingleton<UIManager>.Instance.RootVisualElement;
+        VisualElement rootVisualElement = GameSingleton<UIManager>.Instance.RootVisualElement;
         if (rootVisualElement == null)
         {
             Plugin.LogError("RockEventUI: RootVisualElement is null, cannot setup boss bar.");
@@ -63,40 +63,37 @@ public static class RockEventUI
         }
 
 
-        EventManager.AddEventListener(
-            "Event_OnClientDisconnected",
-            new Action<Dictionary<string, object>>(
-                (evt) =>
-                {
-                    // Stop any ongoing fade animation and immediately hide
-                    if (_fadeCoroutine != null)
-                    {
-                        // Assuming Plugin.Instance is a MonoBehaviour
-                        if (MonoBehaviourSingleton<UIManager>.Instance.Chat != null && MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour monoBehaviourInstance)
-                        {
-                            monoBehaviourInstance.StopCoroutine(_fadeCoroutine);
-                        }
-                        _fadeCoroutine = null;
-                    }
-                    if (_bossProgressBarAnimationCoroutine != null)
-                    {
-                        if (MonoBehaviourSingleton<UIManager>.Instance.Chat != null && MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour monoBehaviourInstance)
-                        {
-                            monoBehaviourInstance.StopCoroutine(_bossProgressBarAnimationCoroutine);
-                        }
-                        _bossProgressBarAnimationCoroutine = null;
-                    }
-
-                    _bossBarUIContainer.style.display = DisplayStyle.None;
-                    _bossBarUIContainer.style.opacity = 0;
-                    _isFadingIn = false;
-                }
-            )
-        );
+        ModEvents.Subscribe<ClientDisconnected>(OnClientDisconnected);
 
         isSetup = true;
     }
     
+    private static void OnClientDisconnected(ClientDisconnected message)
+    {
+        // Stop any ongoing fade animation and immediately hide
+        if (_fadeCoroutine != null)
+        {
+            // Assuming Plugin.Instance is a MonoBehaviour
+            if (GameSingleton<UIManager>.Instance != null && GameSingleton<UIManager>.Instance is MonoBehaviour monoBehaviourInstance)
+            {
+                monoBehaviourInstance.StopCoroutine(_fadeCoroutine);
+            }
+            _fadeCoroutine = null;
+        }
+        if (_bossProgressBarAnimationCoroutine != null)
+        {
+            if (GameSingleton<UIManager>.Instance != null && GameSingleton<UIManager>.Instance is MonoBehaviour monoBehaviourInstance)
+            {
+                monoBehaviourInstance.StopCoroutine(_bossProgressBarAnimationCoroutine);
+            }
+            _bossProgressBarAnimationCoroutine = null;
+        }
+
+        _bossBarUIContainer.style.display = DisplayStyle.None;
+        _bossBarUIContainer.style.opacity = 0;
+        _isFadingIn = false;
+    }
+
     // Helper to log the hierarchy of a VisualElement (for debugging)
     private static void LogVisualElementHierarchy(VisualElement element, string prefix, int depth = 0)
     {
@@ -221,9 +218,9 @@ public static class RockEventUI
         float duration = 1f
     )
     {
-        if (MonoBehaviourSingleton<UIManager>.Instance.Chat == null || !(MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour monoBehaviour))
+        if (GameSingleton<UIManager>.Instance == null || !(GameSingleton<UIManager>.Instance is MonoBehaviour monoBehaviour))
         {
-            Plugin.LogError("Cannot start fade coroutine: No MonoBehaviour instance found via MonoBehaviourSingleton<UIManager>.Instance.Chat.");
+            Plugin.LogError("Cannot start fade coroutine: No MonoBehaviour instance found via GameSingleton<UIManager>.Instance.");
             return;
         }
 
@@ -303,7 +300,7 @@ public static class RockEventUI
             _bossBarUIContainer.style.opacity == 0) return; // Already hidden
 
         // Stop any ongoing fade-in or update animation before fading out
-        if (MonoBehaviourSingleton<UIManager>.Instance.Chat != null && MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour monoBehaviourInstance)
+        if (GameSingleton<UIManager>.Instance != null && GameSingleton<UIManager>.Instance is MonoBehaviour monoBehaviourInstance)
         {
             if (_fadeCoroutine != null)
             {
@@ -352,7 +349,7 @@ public static class RockEventUI
 
     public static void ShowOrUpdateUI(int bossMaxHealth, int bossHealth, bool displayNow)
     {
-        if (!isSetup) Setup(UIManager.Instance.Hud);
+        if (!isSetup) Setup(UiViews.Get<UIHUD>());
 
         // Keep the boss bar behind overlay UIs (MOTD, modifier panel) regardless of add order
         _bossBarUIContainer.SendToBack();
@@ -379,7 +376,7 @@ public static class RockEventUI
         // Animate the progress bar value change
         if (!Mathf.Approximately(_bossProgressBar.value, bossHealth))
         {
-            if (MonoBehaviourSingleton<UIManager>.Instance.Chat != null && MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour monoBehaviour)
+            if (GameSingleton<UIManager>.Instance != null && GameSingleton<UIManager>.Instance is MonoBehaviour monoBehaviour)
             {
                 // Stop any previous progress bar animation to start a new one
                 if (_bossProgressBarAnimationCoroutine != null)

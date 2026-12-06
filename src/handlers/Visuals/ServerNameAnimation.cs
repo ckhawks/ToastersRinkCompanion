@@ -41,18 +41,18 @@ public static class ServerNameAnimation
         public bool IsHovered;
     }
 
-    [HarmonyPatch(typeof(UIServerBrowser), "StyleServer")]
+    // b1494's server browser is a Table: TableRows<EndPoint> fills the Name / Players / Ping
+    // cells, then calls the private UIServerBrowser.UpdateServerRow(endPoint, row). The row
+    // element plays the part of the old "Server" container.
+    [HarmonyPatch(typeof(UIServerBrowser), "UpdateServerRow")]
     public static class StyleServerPatch
     {
         [HarmonyPostfix]
-        public static void Postfix(UIServerBrowser __instance, EndPoint endPoint)
+        public static void Postfix(VisualElement row)
         {
-            var map = AccessTools.Field(typeof(UIServerBrowser), "endPointVisualElementMap")
-                ?.GetValue(__instance) as Dictionary<EndPoint, VisualElement>;
-            if (map == null || !map.TryGetValue(endPoint, out var container))
-                return;
+            PruneDetachedRows();
 
-            var serverEl = container.Q("Server");
+            var serverEl = row;
             if (serverEl == null) return;
 
             var nameLabel = serverEl.Q<Label>("NameLabel");
@@ -92,8 +92,9 @@ public static class ServerNameAnimation
     {
         if (_animatedRows.ContainsKey(serverEl)) return;
 
-        var playersLabel = serverEl.Q<Label>("PlayersLabel");
-        var pingLabel = serverEl.Q<Label>("PingLabel");
+        // BindText cells hold a single unnamed Label.
+        var playersLabel = serverEl.Q<VisualElement>("Players")?.Q<Label>();
+        var pingLabel = serverEl.Q<VisualElement>("Ping")?.Q<Label>();
 
         Color cityColor = ParseCityColor(originalText);
         Color bgColor = cityColor;
@@ -252,13 +253,20 @@ public static class ServerNameAnimation
         state.NameLabel.text = sb.ToString();
     }
 
-    [HarmonyPatch(typeof(UIServerBrowser), "RemoveAllServers")]
-    public static class RemoveAllServersPatch
+    // b1494 has no RemoveAllServers; rows are removed one by one on reconcile. Their
+    // scheduled animation stops with the panel, so drop the bookkeeping for detached rows.
+    private static void PruneDetachedRows()
     {
-        [HarmonyPostfix]
-        public static void Postfix()
+        if (_animatedRows.Count == 0) return;
+        List<VisualElement> detached = null;
+        foreach (var serverEl in _animatedRows.Keys)
         {
-            _animatedRows.Clear();
+            if (serverEl.panel != null) continue;
+            detached ??= new List<VisualElement>();
+            detached.Add(serverEl);
         }
+        if (detached == null) return;
+        foreach (var serverEl in detached)
+            _animatedRows.Remove(serverEl);
     }
 }

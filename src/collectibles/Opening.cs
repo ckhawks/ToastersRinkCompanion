@@ -45,13 +45,12 @@ public static class Opening
             CollectiblePrefabs.InitializeTextPrefab();
             CollectiblePrefabs.LoadCollectiblesParticlesPrefab();
 
-            Player localPlayer = PlayerManager.Instance.GetLocalPlayer();
+            Player localPlayer = PlayerRegistry.LocalPlayer;
             bool isForSelf = localPlayer != null &&
-                             localPlayer.SteamId.Value.ToString().Equals(payload.CollectibleItem.CurrentOwnerSteamId);
+                             localPlayer.SteamId.ToString().Equals(payload.CollectibleItem.CurrentOwnerSteamId);
 
             Player ownerPlayer =
-                PlayerManager.Instance.GetPlayerBySteamId(
-                    new FixedString32Bytes(payload.CollectibleItem.CurrentOwnerSteamId));
+                PlayerRegistry.GetPlayerBySteamId(payload.CollectibleItem.CurrentOwnerSteamId);
 
             caseObject = Object.Instantiate(CollectiblePrefabs.casePrefab);
             caseObject.transform.localScale /= 3f; // Scale the case down to normal size
@@ -67,7 +66,7 @@ public static class Opening
             GameObject topCollectibleNameCanvas = caseBottom.transform.Find("CollectibleNameCanvas").gameObject;
             GameObject ownerCollectibleNameText = topCollectibleNameCanvas.transform.Find("CollectibleNameText").gameObject;
             TMP_Text ownerNameText = ownerCollectibleNameText.GetComponent<TMP_Text>();
-            ownerNameText.text = ownerPlayer.Username.Value.ToString();
+            ownerNameText.text = ownerPlayer.Username.ToString();
 
             GameObject emptyParent = caseObject.transform.Find("Empty").gameObject;
             GameObject collectiblePrefab = CollectiblePrefabs.LoadPrefab(payload.CollectibleItem.ItemName);
@@ -317,7 +316,7 @@ public static class Opening
 
             if (secondaryTextComponent != null)
             {
-                string ownerName = ownerPlayer == null ? "Unknown" : ownerPlayer.Username.Value.ToString();
+                string ownerName = ownerPlayer == null ? "Unknown" : ownerPlayer.Username.ToString();
                 
                 secondaryTextComponent.text =
                     $"Value: T${payload.CollectibleItem.Value} — Owner: {ownerName}\nSerial: {payload.CollectibleItem.Serial} — Scale: x{payload.CollectibleItem.ScaleFactor}";
@@ -373,7 +372,7 @@ public static class Opening
 
         List<CaseOpeningMetadata> caseOpeningMetadatasToRemove = new List<CaseOpeningMetadata>();
 
-        Player localPlayer = PlayerManager.Instance.GetLocalPlayer();
+        Player localPlayer = PlayerRegistry.LocalPlayer;
         Camera currentCamera = localPlayer?.PlayerCamera?.UnityCamera;
         if (currentCamera == null)
         {
@@ -488,14 +487,14 @@ public static class Opening
     }
 
     // Remove displays when changing out of warmup
-    [HarmonyPatch(typeof(LevelController), "Event_Everyone_OnGameStateChanged")]
+    [HarmonyPatch(typeof(Level), "OnGameStateChanged")]
     public static class LevelControllerEventOnGamePhaseChanged
     {
         [HarmonyPostfix]
-        public static void Postfix(LevelController __instance, Dictionary<string, object> eventParams)
+        public static void Postfix(Level __instance, GameStateChanged eventParams)
         {
-            GamePhase oldGamePhase = ((GameState)eventParams["oldGameState"]).Phase;
-            GamePhase newGamePhase = ((GameState)eventParams["newGameState"]).Phase;
+            GamePhase oldGamePhase = eventParams.OldGameState.Phase;
+            GamePhase newGamePhase = eventParams.NewGameState.Phase;
             if (oldGamePhase == GamePhase.Warmup && newGamePhase != GamePhase.Warmup)
             {
                 foreach (CaseOpeningMetadata caseOpeningMetadata in caseOpeningMetadatas)

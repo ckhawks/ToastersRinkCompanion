@@ -202,7 +202,7 @@ public static class PissVisuals
     {
         try
         {
-            var player = PlayerManager.Instance?.GetPlayerByClientId(clientId);
+            var player = PlayerRegistry.GetPlayerByClientId(clientId);
             var body = player?.PlayerBody;
             if (body == null) return null;
 

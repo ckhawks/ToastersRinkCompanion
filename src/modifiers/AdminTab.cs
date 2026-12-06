@@ -68,7 +68,7 @@ public static class AdminTab
         reasonField.RegisterCallback<AttachToPanelEvent>(evt => UIHelpers.StyleInputField(reasonField));
         reasonRow.Add(reasonField);
 
-        var players = PlayerManager.Instance.GetPlayers();
+        var players = ToastersRinkCompanion.handlers.AIGoalieFilter.Filter(PlayerRegistry.GetPlayers());
         if (players == null || players.Count == 0)
         {
             var empty = new Label("No players connected.");
@@ -80,7 +80,7 @@ public static class AdminTab
 
         var sorted = players
             .OrderBy(p => p.Team == PlayerTeam.Blue ? 0 : p.Team == PlayerTeam.Red ? 1 : 2)
-            .ThenBy(p => p.Number.Value).ToList();
+            .ThenBy(p => p.Number).ToList();
         foreach (var player in sorted)
         {
             BuildPlayerActionRow(content, player, reasonField);
@@ -123,7 +123,7 @@ public static class AdminTab
         {
             if (!string.IsNullOrWhiteSpace(field.value))
             {
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(field.value, false, false);
+                ChatCompat.Send(field.value);
                 field.value = "";
             }
         });
@@ -175,8 +175,8 @@ public static class AdminTab
         row.Add(dot);
 
         // Player info
-        string username = player.Username.Value.ToString();
-        int number = player.Number.Value;
+        string username = player.Username.ToString();
+        int number = player.Number;
         var nameLabel = new Label($"#{number} {username}");
         nameLabel.style.fontSize = 14;
         nameLabel.style.color = UIHelpers.TextPrimary;
@@ -223,7 +223,7 @@ public static class AdminTab
                 string cmd = command;
                 if (reasonField != null && !string.IsNullOrWhiteSpace(reasonField.value))
                     cmd = $"{command} {reasonField.value.Trim()}";
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(cmd, false, false);
+                ChatCompat.Send(cmd);
                 btn.text = text;
                 btn.style.backgroundColor = new StyleColor(bgColor);
                 ModifierPanelUI.RefreshCurrentTab();

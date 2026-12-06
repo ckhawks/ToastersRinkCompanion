@@ -111,7 +111,7 @@ public static class MatchEndPanel
         if (Application.isBatchMode) return;
         if (!MatchStarsStore.HasStars) return;
 
-        var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
         if (root == null) return;
 
         _overlay?.RemoveFromHierarchy();
@@ -119,9 +119,7 @@ public static class MatchEndPanel
         root.Add(_overlay);
 
         _isVisible = true;
-        SetGameInputSuppressed(true);
-        GlobalStateManager.SetUIState(new Dictionary<string, object> { { "isMouseRequired", true } });
-        ResetLocalPlayerInputs();
+        ModInputCapture.Acquire(typeof(MatchEndPanel));
     }
 
     public static void Hide()
@@ -144,18 +142,12 @@ public static class MatchEndPanel
         // wasn't already open — otherwise the user needs Esc to close it.
         try
         {
-            var pauseMenu = MonoBehaviourSingleton<UIManager>.Instance?.PauseMenu;
-            if (pauseMenu == null || !pauseMenu.IsVisible)
+            if (GlobalStateManager.UINavigation.Screen != UIScreen.PauseMenu)
                 _hideFrame = Time.frameCount;
         }
         catch { _hideFrame = Time.frameCount; }
 
-        SetGameInputSuppressed(false);
-
-        if (!AnyGameViewRequiresMouse())
-        {
-            GlobalStateManager.SetUIState(new Dictionary<string, object> { { "isMouseRequired", false } });
-        }
+        ModInputCapture.Release(typeof(MatchEndPanel));
     }
 
     /// <summary>
@@ -164,7 +156,7 @@ public static class MatchEndPanel
     private static void Rebuild()
     {
         if (_overlay == null) return;
-        var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
         if (root == null) return;
 
         _overlay.RemoveFromHierarchy();
@@ -531,93 +523,5 @@ public static class MatchEndPanel
         int id = MatchStarsStore.MatchId;
         if (id <= 0) return;
         Application.OpenURL($"https://puckstats.io/match/{id}");
-    }
-
-    // ---------------------------------------------------------------
-    // Game input suppression (same pattern as ModifierPanelUI)
-    // ---------------------------------------------------------------
-
-    private static void SetGameInputSuppressed(bool suppressed)
-    {
-        try
-        {
-            if (suppressed)
-            {
-                var chat = MonoBehaviourSingleton<UIManager>.Instance?.Chat;
-                if (chat != null)
-                {
-                    var views = new List<UIView> { chat };
-                    GlobalStateManager.SetUIState(new Dictionary<string, object>
-                    {
-                        { "interactingViews", views }
-                    });
-                }
-            }
-            else
-            {
-                var uiManager = MonoBehaviourSingleton<UIManager>.Instance;
-                var viewsField = typeof(UIManager).GetField("views", BindingFlags.NonPublic | BindingFlags.Instance);
-                var gameViews = viewsField?.GetValue(uiManager) as List<UIView>;
-                var rebuilt = new List<UIView>();
-                if (gameViews != null)
-                {
-                    foreach (var v in gameViews)
-                    {
-                        if ((v.VisibilityIsInteractive && v.IsVisible) ||
-                            (v.FocusIsInteractive && v.IsFocused))
-                        {
-                            rebuilt.Add(v);
-                        }
-                    }
-                }
-                GlobalStateManager.SetUIState(new Dictionary<string, object>
-                {
-                    { "interactingViews", rebuilt }
-                });
-            }
-        }
-        catch { /* not available yet */ }
-    }
-
-    /// <summary>
-    /// Zero out the local player's held inputs so they don't stay stuck
-    /// when the UI begins suppressing UpdateInputs().
-    /// </summary>
-    private static void ResetLocalPlayerInputs()
-    {
-        try
-        {
-            var player = MonoBehaviourSingleton<PlayerManager>.Instance?.GetLocalPlayer();
-            if (player?.PlayerInput != null)
-                player.PlayerInput.ResetInputs(player.Handedness.Value);
-        }
-        catch { /* player may not be spawned */ }
-    }
-
-    private static bool AnyGameViewRequiresMouse()
-    {
-        try
-        {
-            var uiManager = MonoBehaviourSingleton<UIManager>.Instance;
-            if (uiManager == null) return false;
-
-            var viewsField = typeof(UIManager).GetField("views", BindingFlags.NonPublic | BindingFlags.Instance);
-            if (viewsField == null) return false;
-
-            var views = viewsField.GetValue(uiManager) as List<UIView>;
-            if (views == null) return false;
-
-            foreach (var view in views)
-            {
-                if ((view.VisibilityRequiresMouse && view.IsVisible) ||
-                    (view.FocusRequiresMouse && view.IsFocused))
-                {
-                    return true;
-                }
-            }
-        }
-        catch { /* reflection failed, safe to fall through */ }
-
-        return false;
     }
 }

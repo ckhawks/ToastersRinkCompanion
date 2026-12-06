@@ -40,7 +40,7 @@ public static class TeamLogoDisplay
                 // If EIS data isn't loaded yet, wait for it via coroutine
                 if (!EISTeamData.HasData)
                 {
-                    var hook = MonoBehaviourSingleton<UIManager>.Instance?.GameState;
+                    var hook = GameSingleton<UIManager>.Instance;
                     if (hook != null)
                     {
                         hook.StartCoroutine(WaitForDataThenShowLogo(payload));

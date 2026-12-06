@@ -69,6 +69,7 @@ public class Plugin : IPuckPlugin
                 Plugin.Log($"Patched methods:");
                 LogAllPatchedMethods();
                 MessagingHandler.Setup();
+                ModInputCapture.Enable();
 
                 // Preload collectibles asset bundle + case/particle/text prefabs at boot so
                 // the first case-open broadcast doesn't pay ~4.7 MB of synchronous asset loads
@@ -122,6 +123,12 @@ public class Plugin : IPuckPlugin
 
             try { ToastersRinkCompanion.forge.ForgeBoot.Disable(); }
             catch (Exception e) { LogError($"ForgeBoot.Disable failed: {e.Message}"); }
+
+            try { ModEvents.UnsubscribeAll(); }
+            catch (Exception e) { LogError($"ModEvents.UnsubscribeAll failed: {e.Message}"); }
+
+            try { ModInputCapture.Disable(); }
+            catch (Exception e) { LogError($"ModInputCapture.Disable failed: {e.Message}"); }
 
             DisposeAction(ref spawnPuckAction);
             DisposeAction(ref voteYesAction);
@@ -199,11 +206,6 @@ public class Plugin : IPuckPlugin
 
     public static void AddLocalChatMessage(string content)
     {
-        NetworkBehaviourSingleton<ChatManager>.Instance.AddChatMessage(new ChatMessage
-        {
-            Content = content,
-            IsSystem = true,
-            Timestamp = Utils.GetTimestamp()
-        });
+        ChatCompat.AddSystemMessage(content);
     }
 }

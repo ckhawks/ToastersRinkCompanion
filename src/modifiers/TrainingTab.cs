@@ -253,7 +253,7 @@ public static class TrainingTab
         // Blue toggle button
         var blueBtn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/dummy blue", false, false);
+            ChatCompat.Send("/dummy blue");
             ModifierPanelUI.Hide();
         });
         blueBtn.text = ServerState.BlueDummyEnabled ? "Blue ✓" : "Blue";
@@ -276,7 +276,7 @@ public static class TrainingTab
         // Red toggle button
         var redBtn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/dummy red", false, false);
+            ChatCompat.Send("/dummy red");
             ModifierPanelUI.Hide();
         });
         redBtn.text = ServerState.RedDummyEnabled ? "Red ✓" : "Red";
@@ -335,8 +335,8 @@ public static class TrainingTab
 
         var btn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(
-                $"/time {field.value}", false, false);
+            ChatCompat.Send(
+                $"/time {field.value}");
             ModifierPanelUI.Hide();
         });
         btn.text = "Set";
@@ -387,8 +387,8 @@ public static class TrainingTab
         var blueBtn = new Button(() =>
         {
             if (!string.IsNullOrWhiteSpace(field.value))
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(
-                    $"/setteamname blue {field.value}", false, false);
+                ChatCompat.Send(
+                    $"/setteamname blue {field.value}");
         });
         blueBtn.text = "Set Blue";
         blueBtn.style.fontSize = 12;
@@ -408,8 +408,8 @@ public static class TrainingTab
         var redBtn = new Button(() =>
         {
             if (!string.IsNullOrWhiteSpace(field.value))
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(
-                    $"/setteamname red {field.value}", false, false);
+                ChatCompat.Send(
+                    $"/setteamname red {field.value}");
         });
         redBtn.text = "Set Red";
         redBtn.style.fontSize = 12;
@@ -439,7 +439,7 @@ public static class TrainingTab
 
         var saveBtn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/drill save", false, false);
+            ChatCompat.Send("/drill save");
             ModifierPanelUI.Hide();
         });
         saveBtn.text = "Save";
@@ -455,7 +455,7 @@ public static class TrainingTab
 
         var loadBtn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/drill load", false, false);
+            ChatCompat.Send("/drill load");
             ModifierPanelUI.Hide();
         });
         loadBtn.text = "Load";
@@ -516,14 +516,14 @@ public static class TrainingTab
 
         if (isActive)
         {
-            var activeLabel = new Label($"Watching {WatchPucksOf.target.Username.Value}");
+            var activeLabel = new Label($"Watching {WatchPucksOf.target.Username}");
             activeLabel.style.fontSize = 11;
             activeLabel.style.color = new StyleColor(UIHelpers.AccentBlue);
             infoCol.Add(activeLabel);
 
             var disableBtn = new Button(() =>
             {
-                NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/watchpucksof", false, false);
+                ChatCompat.Send("/watchpucksof");
                 ModifierPanelUI.Hide();
             });
             disableBtn.text = "Disable";
@@ -532,17 +532,17 @@ public static class TrainingTab
         }
         else
         {
-            var players = PlayerManager.Instance.GetPlayers();
-            var localPlayer = PlayerManager.Instance.GetLocalPlayer();
+            var players = ToastersRinkCompanion.handlers.AIGoalieFilter.Filter(PlayerRegistry.GetPlayers());
+            var localPlayer = PlayerRegistry.LocalPlayer;
             var choices = new List<string>();
             var playerMap = new Dictionary<string, Player>();
 
             if (players != null)
             {
-                foreach (var player in players.OrderBy(p => p.Number.Value))
+                foreach (var player in players.OrderBy(p => p.Number))
                 {
                     if (player == localPlayer) continue;
-                    var display = $"#{player.Number.Value} {player.Username.Value}";
+                    var display = $"#{player.Number} {player.Username}";
                     choices.Add(display);
                     playerMap[display] = player;
                 }
@@ -558,8 +558,8 @@ public static class TrainingTab
                 {
                     if (playerMap.TryGetValue(dropdown.value, out var selected))
                     {
-                        NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(
-                            $"/watchpucksof {selected.Number.Value}", false, false);
+                        ChatCompat.Send(
+                            $"/watchpucksof {selected.Number}");
                         ModifierPanelUI.Hide();
                     }
                 });
@@ -624,8 +624,8 @@ public static class TrainingTab
 
         var diffBtn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(
-                $"/goalie difficulty {diffDropdown.value}", false, false);
+            ChatCompat.Send(
+                $"/goalie difficulty {diffDropdown.value}");
             ModifierPanelUI.Hide();
         });
         diffBtn.text = "Set";
@@ -664,8 +664,8 @@ public static class TrainingTab
 
         var timingBtn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(
-                $"/goalie timing {timingDropdown.value}", false, false);
+            ChatCompat.Send(
+                $"/goalie timing {timingDropdown.value}");
             ModifierPanelUI.Hide();
         });
         timingBtn.text = "Set";
@@ -706,7 +706,7 @@ public static class TrainingTab
     {
         var btn = new Button(() =>
         {
-            NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage(command, false, false);
+            ChatCompat.Send(command);
             ModifierPanelUI.Hide();
         });
         btn.text = "Run";

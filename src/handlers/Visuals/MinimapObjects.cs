@@ -113,7 +113,9 @@ public static class MinimapObjects
             _minimapContent = content;
 
             Bounds bounds = __instance.Bounds;
-            PlayerTeam team = __instance.Team;
+            // b1494 dropped UIMinimap.Team; the minimap orients by the local player's team.
+            var localPlayer = PlayerRegistry.LocalPlayer;
+            PlayerTeam team = localPlayer ? localPlayer.Team : PlayerTeam.None;
 
             int obstacleIdx = 0;
             int coneIdx = 0;

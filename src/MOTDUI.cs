@@ -15,7 +15,7 @@ public static class MOTDUI
     {
         if (Application.isBatchMode) return;
 
-        var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
         if (root == null)
         {
             Plugin.LogError("MOTDUI: RootVisualElement is null");

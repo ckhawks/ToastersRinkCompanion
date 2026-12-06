@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using HarmonyLib;
 using Newtonsoft.Json;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 namespace ToastersRinkCompanion.handlers;
 
@@ -14,7 +13,7 @@ public static class JuggleRallyTimer
 
     private class RallyTimerState
     {
-        public Label Label;
+        public ChatMessage ChatMessage;
         public float StartTime;
         public float ElapsedAtStart;
         public string MessageTemplate;
@@ -71,10 +70,10 @@ public static class JuggleRallyTimer
                 if (_activeTimers.ContainsKey(payload.id))
                 {
                     var state = _activeTimers[payload.id];
-                    if (state.Label != null)
+                    if (ChatCompat.IsInHistory(state.ChatMessage))
                     {
-                        state.Label.style.display = DisplayStyle.None;
-                        Plugin.Log($"JuggleRallyTimer: Hid timer with id '{payload.id}'");
+                        ChatCompat.RemoveMessage(state.ChatMessage);
+                        Plugin.Log($"JuggleRallyTimer: Removed timer message with id '{payload.id}'");
                     }
                     _activeTimers.Remove(payload.id);
                 }
@@ -90,50 +89,26 @@ public static class JuggleRallyTimer
 
     private static void StartRallyTimer(string id, string messageTemplate, float elapsedTime)
     {
-        var uiChat = MonoBehaviourSingleton<UIManager>.Instance.Chat;
-        if (uiChat == null)
-        {
-            Plugin.LogError("JuggleRallyTimer: MonoBehaviourSingleton<UIManager>.Instance.Chat is null");
-            return;
-        }
-
         // Format the initial timer display
         string timerText = FormatTime(elapsedTime);
         string message = messageTemplate.Replace("{{TIMER}}", timerText);
 
-        // Add the message
-        uiChat.AddChatMessage(new ChatMessage { Content = message, IsSystem = true }, Units.Metric, false);
-
-        // Play notification sound
-        MonoBehaviourSingleton<UIManager>.Instance.PlayNotificationSound();
-
-        // Grab the last added UIChatMessage's label via the uiChatMessages list
-        var uiChatMessages = AccessTools.Field(typeof(UIChat), "uiChatMessages")?.GetValue(uiChat) as System.Collections.IList;
-        if (uiChatMessages != null && uiChatMessages.Count > 0)
+        // Add the message (ChatManager plays the notification sound)
+        var chatMessage = ChatCompat.AddSystemMessage(message);
+        if (chatMessage == null)
         {
-            var lastMessage = uiChatMessages[uiChatMessages.Count - 1];
-            var labelField = AccessTools.Field(lastMessage.GetType(), "label");
-            var label = labelField?.GetValue(lastMessage) as Label;
-            if (label != null)
-            {
-                _activeTimers[id] = new RallyTimerState
-                {
-                    Label = label,
-                    StartTime = Time.time,
-                    ElapsedAtStart = elapsedTime,
-                    MessageTemplate = messageTemplate
-                };
-                Plugin.Log($"JuggleRallyTimer: Started timer with id '{id}', initial elapsed: {elapsedTime:F3}s");
-            }
-            else
-            {
-                Plugin.LogError("JuggleRallyTimer: Could not access label from UIChatMessage");
-            }
+            Plugin.LogError("JuggleRallyTimer: ChatManager is not available");
+            return;
         }
-        else
+
+        _activeTimers[id] = new RallyTimerState
         {
-            Plugin.LogError("JuggleRallyTimer: Could not access uiChatMessages list");
-        }
+            ChatMessage = chatMessage,
+            StartTime = Time.time,
+            ElapsedAtStart = elapsedTime,
+            MessageTemplate = messageTemplate
+        };
+        Plugin.Log($"JuggleRallyTimer: Started timer with id '{id}', initial elapsed: {elapsedTime:F3}s");
     }
 
     private static string FormatTime(float seconds)
@@ -165,8 +140,8 @@ public static class JuggleRallyTimer
             string id = kvp.Key;
             var state = kvp.Value;
 
-            // Check if label still exists
-            if (state.Label == null || state.Label.panel == null)
+            // Check if the message is still in the chat history
+            if (!ChatCompat.IsInHistory(state.ChatMessage))
             {
                 toRemove.Add(id);
                 continue;
@@ -177,7 +152,7 @@ public static class JuggleRallyTimer
             string timerText = FormatTime(clientElapsedTime);
             string message = state.MessageTemplate.Replace("{{TIMER}}", timerText);
 
-            state.Label.text = message;
+            ChatCompat.SetSystemMessageText(state.ChatMessage, message, refocus: false);
         }
 
         // Clean up invalid entries

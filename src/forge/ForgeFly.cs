@@ -276,7 +276,7 @@ public class ForgeFly : MonoBehaviour
 
     private static MeshRendererHider LocalHider()
     {
-        Player local = PlayerManager.Instance?.GetLocalPlayer();
+        Player local = PlayerRegistry.LocalPlayer;
         return local != null && local.PlayerBody != null ? local.PlayerBody.MeshRendererHider : null;
     }
 

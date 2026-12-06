@@ -29,7 +29,7 @@ public static class Cubes
     public static void UpdateCubesToPayload(CubesPayload payload)
     {
         currentCubesEnabled = payload.enabled;
-        List<Puck> pucks = PuckManager.Instance.GetPucks();
+        IReadOnlyList<Puck> pucks = PuckRegistry.GetPucks();
 
         foreach (Puck puck in pucks)
         {

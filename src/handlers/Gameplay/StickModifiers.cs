@@ -40,7 +40,7 @@ public static class StickModifiers
         // Apply to ALL players' PlayerInputs (not just local) because
         // Server_BladeAngleInputRpc runs on each remote player's PlayerInput
         // and clamps with their local limits.
-        foreach (var player in PlayerManager.Instance.GetPlayers(true))
+        foreach (var player in PlayerRegistry.GetPlayers(true))
         {
             if (player?.PlayerInput != null)
                 ApplyToPlayerInput(player.PlayerInput);

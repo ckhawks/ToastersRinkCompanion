@@ -110,7 +110,7 @@ public static class PissHUD
 
         try
         {
-            var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+            var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
             if (root == null) return;
 
             _staminaBar = root.Q("HUDView")?.Q("StaminaProgressBar");

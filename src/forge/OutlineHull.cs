@@ -101,7 +101,9 @@ public class OutlineHull
         foreach (MeshFilter filter in current.GetComponentsInChildren<MeshFilter>())
         {
             if (filter == null || filter.sharedMesh == null) continue;
-            hash = hash * 31 + filter.sharedMesh.GetInstanceID();
+            // GetInstanceID is an obsolete-error on b1494's Unity; Object.GetHashCode is the
+            // same per-object identity.
+            hash = hash * 31 + filter.sharedMesh.GetHashCode();
         }
         return hash;
     }

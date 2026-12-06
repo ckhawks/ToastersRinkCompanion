@@ -44,7 +44,7 @@ public static class OutlineProbe
     /// <summary>Cap on how many PlayerMesh instances we describe in detail.</summary>
     private const int PlayerMeshDetailLimit = 2;
 
-    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.Client_SendChatMessage))]
+    [HarmonyPatch(typeof(ChatManager), "Client_SendChatMessage")]
     public static class OutlineProbeCommandPatch
     {
         [HarmonyPrefix]

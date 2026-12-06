@@ -6,11 +6,11 @@ namespace ToastersRinkCompanion.forge;
 /// Whether the game is currently accepting gameplay input, or the player is typing.
 ///
 /// Polling a raw key means catching every press, including the ones meant for a chat box.
-/// Rather than special-casing chat, this reads the game's own record of which UI is taking
-/// input: UIManager.CheckInteraction walks its views each frame and publishes the ones whose
-/// visibility or focus is interactive into GlobalStateManager.UIState.InteractingViews. Chat,
-/// popups, settings and anything added later all appear there without this needing to know
-/// what they are.
+/// Rather than special-casing chat, this reads the game's own verdict: since b1494
+/// UIManager.RefreshUIState walks its views each frame and sets
+/// GlobalStateManager.UIState.IsGameInputBlocked when any of them captures input or is
+/// focused. Chat, popups, settings, menus and anything added later all count without this
+/// needing to know what they are.
 ///
 /// Client-side only — the server never reads input.
 /// </summary>
@@ -23,8 +23,7 @@ public static class ForgeInputGate
         {
             try
             {
-                var views = GlobalStateManager.UIState.InteractingViews;
-                return views == null || views.Count == 0;
+                return !GlobalStateManager.UIState.IsGameInputBlocked;
             }
             catch
             {

@@ -38,16 +38,17 @@ public static class PuckBlockInput
         if (!enabled) ForceRelease();
     }
 
-    static readonly FieldInfo _isFocusedField = typeof(UIView)
-        .GetField("isFocused", BindingFlags.Instance | BindingFlags.NonPublic);
-
     public static void RegisterHandlers()
     {
         // Disconnecting mid-hold would otherwise leave _isDown stuck true, and the next
         // press after reconnecting would look like no edge at all -- the bind would
         // silently do nothing until you pressed and released once.
-        EventManager.AddEventListener("Event_OnClientDisconnected",
-            new Action<Dictionary<string, object>>(_ => _isDown = false));
+        ModEvents.Subscribe<ClientDisconnected>(OnClientDisconnected);
+    }
+
+    private static void OnClientDisconnected(ClientDisconnected message)
+    {
+        _isDown = false;
     }
 
     [Serializable]
@@ -109,12 +110,7 @@ public static class PuckBlockInput
                 if (Plugin.puckBlockAction == null) return;
 
                 // Typing in chat must not hold the block down.
-                bool chatFocused = false;
-                if (_isFocusedField != null)
-                {
-                    var chat = MonoBehaviourSingleton<UIManager>.Instance?.Chat;
-                    if (chat != null) chatFocused = (bool)_isFocusedField.GetValue(chat);
-                }
+                bool chatFocused = ChatCompat.IsChatFocused;
 
                 if (chatFocused || ToastersRinkCompanion.modifiers.ModifierPanelUI.IsVisible)
                 {

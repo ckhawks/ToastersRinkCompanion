@@ -159,7 +159,7 @@ public static class ModifierControlFactory
     private static void BuildPlayerPicker(VisualElement parent, ArgSchemaEntry schema,
         List<Func<KeyValuePair<string, string>>> getters)
     {
-        var players = PlayerManager.Instance.GetPlayers();
+        var players = ToastersRinkCompanion.handlers.AIGoalieFilter.Filter(PlayerRegistry.GetPlayers());
 
         // Build display strings with number + name
         var choices = new List<string>();
@@ -167,8 +167,8 @@ public static class ModifierControlFactory
 
         foreach (var player in players)
         {
-            string username = player.Username.Value.ToString();
-            int number = player.Number.Value;
+            string username = player.Username.ToString();
+            int number = player.Number;
             string display = $"#{number} {username}";
             choices.Add(display);
             playerMap[display] = username;
@@ -185,10 +185,10 @@ public static class ModifierControlFactory
         if (!schema.isRequired && choices.Count > 0)
         {
             ulong localId = Unity.Netcode.NetworkManager.Singleton.LocalClientId;
-            var localPlayer = PlayerManager.Instance.GetPlayerByClientId(localId);
+            var localPlayer = PlayerRegistry.GetPlayerByClientId(localId);
             if (localPlayer != null)
             {
-                string localDisplay = $"#{localPlayer.Number.Value} {localPlayer.Username.Value}";
+                string localDisplay = $"#{localPlayer.Number} {localPlayer.Username}";
                 int idx = choices.IndexOf(localDisplay);
                 if (idx >= 0) defaultIndex = idx;
             }
@@ -255,8 +255,8 @@ public static class ModifierControlFactory
         // Find player by matching "#N Name" format
         foreach (var player in players)
         {
-            string username = player.Username.Value.ToString();
-            int number = player.Number.Value;
+            string username = player.Username.ToString();
+            int number = player.Number;
             if (displayValue == $"#{number} {username}")
             {
                 // Team 0 = home (typically blue-ish), Team 1 = away (typically red-ish)

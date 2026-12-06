@@ -21,7 +21,9 @@ namespace ToastersRinkCompanion.handlers;
 /// </summary>
 public static class BlockQuickChatWhileTyping
 {
-    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.Client_QuickChatAction))]
+    // Private since b1494; it already ignores keys while IsGameInputBlocked (our panel
+    // holds ModInputCapture), but text fields in other mod UI still need this guard.
+    [HarmonyPatch(typeof(ChatManager), "Client_QuickChatAction")]
     public static class QuickChatActionPatch
     {
         [HarmonyPrefix]
@@ -40,7 +42,7 @@ public static class BlockQuickChatWhileTyping
     /// </summary>
     private static bool IsTextInputFocused()
     {
-        var root = MonoBehaviourSingleton<UIManager>.Instance?.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
         var focused = root?.focusController?.focusedElement as VisualElement;
         while (focused != null)
         {

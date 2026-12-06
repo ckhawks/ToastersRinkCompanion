@@ -28,10 +28,6 @@ public static class UIPopup
     private static bool _previousCursorVisible;
     private static CursorLockMode _previousCursorLockState;
     
-    static readonly FieldInfo _gameTimeLabelField = typeof(UIGameState)
-        .GetField("timeLabel",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-    
     /// <summary>
     /// Kicks off the process to download an image and show the popup.
     /// </summary>
@@ -50,11 +46,11 @@ public static class UIPopup
         }
 
         // We need a MonoBehaviour instance to start a coroutine.
-        // UIGameState.Instance is a perfect candidate.
-        var monoBehaviourHook = MonoBehaviourSingleton<UIManager>.Instance?.GameState;
+        // The UIManager lives for the whole session.
+        var monoBehaviourHook = GameSingleton<UIManager>.Instance;
         if (monoBehaviourHook == null)
         {
-            Plugin.LogError("Cannot show popup, UIGameState.Instance is null.");
+            Plugin.LogError("Cannot show popup, UIManager is null.");
             return;
         }
 
@@ -126,8 +122,8 @@ public static class UIPopup
         wrapperContainer.Add(container);
 
         Label titleLabel = new Label();
-        Player sendingPlayer = PlayerManager.Instance.GetPlayerByClientId(fromClientId);
-        string senderName = sendingPlayer != null ? sendingPlayer.Username.Value.ToString() : "the server";
+        Player sendingPlayer = PlayerRegistry.GetPlayerByClientId(fromClientId);
+        string senderName = sendingPlayer != null ? sendingPlayer.Username.ToString() : "the server";
         titleLabel.text = $"NOTICE from {senderName}";
         titleLabel.style.fontSize = 24;
         titleLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -187,17 +183,10 @@ public static class UIPopup
         container.Add(closeButton);
 
         // 3. ADD THE COMPLETED UI TO THE SCREEN
-        if (_gameTimeLabelField == null)
+        VisualElement root = UiViews.Root;
+        if (root == null)
         {
-            Plugin.LogError($"_gameTimeLabelField is null");
-            yield break;
-        }
-
-        Label gameTimeLabel =
-            (Label)_gameTimeLabelField.GetValue(MonoBehaviourSingleton<UIManager>.Instance?.GameState);
-        if (gameTimeLabel == null)
-        {
-            Plugin.LogError($"gameTimeLabel is null");
+            Plugin.LogError($"UI root is null");
             yield break;
         }
 
@@ -210,7 +199,6 @@ public static class UIPopup
         UnityEngine.Cursor.visible = true;
         UnityEngine.Cursor.lockState = CursorLockMode.None;
         
-        VisualElement root = gameTimeLabel.parent.parent.parent;
         root.Add(wrapperContainer);
         Plugin.Log($"Popup is now visible.");
     }

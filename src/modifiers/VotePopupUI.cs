@@ -33,7 +33,7 @@ public static class VotePopupUI
     {
         if (_isSetup) return;
 
-        var root = MonoBehaviourSingleton<UIManager>.Instance.RootVisualElement;
+        var root = GameSingleton<UIManager>.Instance.RootVisualElement;
         if (root == null) return;
 
         _container = new VisualElement();
@@ -267,7 +267,7 @@ public static class VotePopupUI
         if (_container == null) return;
 
         // Cancel pending hide
-        if (_hideCoroutine != null && MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour mb)
+        if (_hideCoroutine != null && GameSingleton<UIManager>.Instance is MonoBehaviour mb)
         {
             mb.StopCoroutine(_hideCoroutine);
             _hideCoroutine = null;
@@ -362,7 +362,7 @@ public static class VotePopupUI
 
                 var player = ResolvePlayer(value);
                 if (player != null)
-                    return $"#{player.Number.Value} {player.Username.Value}";
+                    return $"#{player.Number} {player.Username}";
                 break;
             }
         }
@@ -375,19 +375,16 @@ public static class VotePopupUI
     /// </summary>
     private static Player ResolvePlayer(string value)
     {
-        var pm = PlayerManager.Instance;
-        if (pm == null) return null;
-
         // Try client ID first (server broadcasts kick target as a client ID)
         if (ulong.TryParse(value, out var clientId))
         {
-            var byId = pm.GetPlayerByClientId(clientId);
+            var byId = PlayerRegistry.GetPlayerByClientId(clientId);
             if (byId != null) return byId;
         }
 
         // Fall back to username match
-        foreach (var player in pm.GetPlayers())
-            if (player.Username.Value.ToString() == value)
+        foreach (var player in PlayerRegistry.GetPlayers())
+            if (player.Username == value)
                 return player;
 
         return null;
@@ -425,7 +422,7 @@ public static class VotePopupUI
         }
 
         // Auto-hide after 3 seconds
-        if (MonoBehaviourSingleton<UIManager>.Instance.Chat is MonoBehaviour mb)
+        if (GameSingleton<UIManager>.Instance is MonoBehaviour mb)
         {
             if (_hideCoroutine != null) mb.StopCoroutine(_hideCoroutine);
             _hideCoroutine = mb.StartCoroutine(HideAfterDelay(3f));

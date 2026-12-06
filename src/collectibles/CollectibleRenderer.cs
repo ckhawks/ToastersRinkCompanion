@@ -201,7 +201,9 @@ public static class CollectibleRenderer
             if (!(collectibleItem.RarityName is "Common" or "Uncommon"))
             {
                 GameObject particlesGameObject = GameObject.Instantiate(CollectiblePrefabs.particlesPrefab, root.transform);
-                particlesGameObject.transform.rotation = quaternion.Euler(-90, 0, 0);
+                // Unity.Mathematics.quaternion is stripped from the b1494 build. Its Euler takes
+                // radians, so keep the exact same rotation (-90 rad, not -90 degrees).
+                particlesGameObject.transform.rotation = Quaternion.Euler(-90f * Mathf.Rad2Deg, 0, 0);
                 particlesGameObject.name = "CollectibleParticles";
                 ParticleSystem particleSystem = particlesGameObject.GetComponent<ParticleSystem>();
                 var mainModule = particleSystem.main;
@@ -294,9 +296,8 @@ public static class CollectibleRenderer
             if (secondaryTextComponent != null)
             {
                 Player ownerPlayer =
-                    PlayerManager.Instance.GetPlayerBySteamId(
-                        new FixedString32Bytes(collectibleItem.CurrentOwnerSteamId));
-                string ownerName = ownerPlayer == null ? "Unknown" : ownerPlayer.Username.Value.ToString();
+                    PlayerRegistry.GetPlayerBySteamId(collectibleItem.CurrentOwnerSteamId);
+                string ownerName = ownerPlayer == null ? "Unknown" : ownerPlayer.Username.ToString();
 
                 secondaryTextComponent.text =
                     $"Value: T${collectibleItem.Value} — Owner: {ownerName}\nSerial: {collectibleItem.Serial} — Scale: x{collectibleItem.ScaleFactor}";
@@ -363,7 +364,7 @@ public static class CollectibleRenderer
 
         List<ItemShowCollectibleMetadata> itemShowDisplaysToDespawn = new List<ItemShowCollectibleMetadata>();
 
-        Player localPlayer = PlayerManager.Instance.GetLocalPlayer();
+        Player localPlayer = PlayerRegistry.LocalPlayer;
         Camera currentCamera = localPlayer?.PlayerCamera?.UnityCamera;
         if (currentCamera == null)
         {
@@ -481,14 +482,14 @@ public static class CollectibleRenderer
     }
 
     // Remove displays when changing out of warmup
-    [HarmonyPatch(typeof(LevelController), "Event_Everyone_OnGameStateChanged")]
+    [HarmonyPatch(typeof(Level), "OnGameStateChanged")]
     public static class LevelControllerEventOnGamePhaseChanged2
     {
         [HarmonyPostfix]
-        public static void Postfix(LevelController __instance, Dictionary<string, object> eventParams)
+        public static void Postfix(Level __instance, GameStateChanged eventParams)
         {
-            GamePhase oldGamePhase = ((GameState) eventParams["oldGameState"]).Phase;
-            GamePhase newGamePhase = ((GameState) eventParams["newGameState"]).Phase;
+            GamePhase oldGamePhase = eventParams.OldGameState.Phase;
+            GamePhase newGamePhase = eventParams.NewGameState.Phase;
             if (oldGamePhase == GamePhase.Warmup && newGamePhase != GamePhase.Warmup)
             {
                 foreach (ItemShowCollectibleMetadata itemShowDisplay in activeItemShowDisplays)

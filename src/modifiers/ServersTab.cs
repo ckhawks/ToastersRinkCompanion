@@ -361,13 +361,7 @@ public static class ServersTab
         // Join button
         var joinBtn = new Button(() =>
         {
-            EventManager.TriggerEvent("Event_OnMainMenuClickJoinServer",
-                new Dictionary<string, object>
-                {
-                    { "ipAddress", server.ip },
-                    { "port", (ushort)server.port },
-                    { "password", "" }
-                });
+            EventManager.Trigger(new ServerJoinRequested(server.ip, (ushort)server.port, ""));
             ModifierPanelUI.Hide();
         });
         joinBtn.text = "Join";

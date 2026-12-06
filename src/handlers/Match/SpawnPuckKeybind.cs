@@ -11,16 +11,12 @@ public static class SpawnPuckKeybind
 {
     private static float pressCooldown = 0.25f;
 
-    static readonly FieldInfo _isFocusedField = typeof(UIView)
-        .GetField("isFocused",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
-
     /// <summary>
     /// Prevents the game from opening/closing the pause menu when our panel
     /// is visible or was closed on this same frame (same Escape press).
+    /// b1494 moved the pause handler from UIManager to UINavigator.
     /// </summary>
-    [HarmonyPatch(typeof(UIManager), "OnPauseActionPerformed")]
+    [HarmonyPatch(typeof(UINavigator), "OnPauseActionPerformed")]
     public static class BlockPauseWhilePanelOpen
     {
         [HarmonyPrefix]
@@ -45,13 +41,7 @@ public static class SpawnPuckKeybind
             if (__instance.OwnerClientId != Unity.Netcode.NetworkManager.Singleton.LocalClientId) return;
             if (!MessagingHandler.connectedToToastersRink) return;
 
-            if (_isFocusedField == null)
-            {
-                Plugin.LogError($"could not locate isFocused field");
-                return;
-            }
-
-            bool isFocusedChat = (bool)_isFocusedField.GetValue(MonoBehaviourSingleton<UIManager>.Instance.Chat);
+            bool isFocusedChat = ChatCompat.IsChatFocused;
 
             // Escape closes the match-end panel even when chat is focused or the panel is open.
             // Handle it first so it always takes priority.
@@ -116,7 +106,7 @@ public static class SpawnPuckKeybind
             {
                 if (Time.time - lastPressTimeSpawnPuck > pressCooldown){
                     lastPressTimeSpawnPuck = Time.time;
-                    NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/s", false, false);
+                    ChatCompat.Send("/s");
                 }
             }
 
@@ -125,7 +115,7 @@ public static class SpawnPuckKeybind
                 if (Time.time - lastPressTimeDrill > pressCooldown)
                 {
                     lastPressTimeDrill = Time.time;
-                    NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/drill save", false, false);
+                    ChatCompat.Send("/drill save");
                 }
             }
 
@@ -134,7 +124,7 @@ public static class SpawnPuckKeybind
                 if (Time.time - lastPressTimeDrill > pressCooldown)
                 {
                     lastPressTimeDrill = Time.time;
-                    NetworkBehaviourSingleton<ChatManager>.Instance.Client_SendChatMessage("/drill load", false, false);
+                    ChatCompat.Send("/drill load");
                 }
             }
 

@@ -97,10 +97,7 @@ public static class PieceHighlight
 
     private static GameObject FindCandidate()
     {
-        var playerManager = PlayerManager.Instance;
-        if (playerManager == null) return null;
-
-        Player local = playerManager.GetLocalPlayer();
+        Player local = PlayerRegistry.LocalPlayer;
         if (local == null || local.Stick == null) return null;
 
         Vector3 holdPoint = local.Stick.BladeHandlePosition + Vector3.up * HoldHeight;

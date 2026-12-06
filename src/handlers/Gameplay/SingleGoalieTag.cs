@@ -1,4 +1,3 @@
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -26,7 +25,7 @@ public static class SingleGoalieTag
         if (modifiers.ModifierRegistry.ActiveModifiers.Exists(m => m.key == "disablesinglegoalie"))
             return null;
 
-        var players = PlayerManager.Instance?.GetSpawnedPlayers();
+        var players = PlayerLookup.GetSpawnedPlayers();
         if (players == null) return null;
 
         Player foundGoalie = null;
@@ -35,7 +34,7 @@ public static class SingleGoalieTag
         foreach (var player in players)
         {
             if (player == null) continue;
-            if (player.IsReplay.Value) continue;
+            if (player.IsReplay) continue;
             if (player.Role == PlayerRole.Goalie)
             {
                 goalieCount++;
@@ -49,68 +48,57 @@ public static class SingleGoalieTag
 
     /// <summary>
     /// Append " [SG]" to the username label on the tab scoreboard for the single goalie.
+    /// Called by ScoreboardStats for each row after the b1494 scoreboard repaints.
     /// </summary>
-    [HarmonyPatch(typeof(UIScoreboard), nameof(UIScoreboard.StylePlayer))]
-    public static class ScoreboardStylePlayerPatch
+    public static void DecorateUsernameCell(Player player, VisualElement usernameCell)
     {
-        [HarmonyPostfix]
-        public static void Postfix(UIScoreboard __instance, Player player)
+        try
         {
-            if (!MessagingHandler.connectedToToastersRink) return;
+            Label usernameLabel = usernameCell.Q<Label>("UsernameLabel");
+            if (usernameLabel == null) return;
 
-            try
+            // Remove any previous SG label we injected
+            RemoveTag(usernameCell);
+
+            Player singleGoalie = GetSingleGoalie();
+            if (singleGoalie != null && singleGoalie == player)
             {
-                var mapField = AccessTools.Field(typeof(UIScoreboard), "playerVisualElementMap");
-                if (mapField == null) return;
-                var map = mapField.GetValue(__instance) as System.Collections.Generic.Dictionary<Player, VisualElement>;
-                if (map == null || !map.ContainsKey(player)) return;
+                // Clone UsernameLabel's USS classes so font weight/line-height match
+                var sgLabel = new Label("SG");
+                sgLabel.name = "TRC_SGLabel";
+                foreach (var cls in usernameLabel.GetClasses())
+                    sgLabel.AddToClassList(cls);
+                sgLabel.style.color = new StyleColor(new Color(1f, 0.8f, 0f)); // gold
+                sgLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+                sgLabel.style.marginLeft = 16;
 
-                var playerEl = map[player].Q<VisualElement>("Player");
-                if (playerEl == null) return;
+                // Font size: 2pt smaller than the username. Read from resolvedStyle
+                // (valid once the scoreboard has been rendered at least once).
+                float refFontSize = usernameLabel.resolvedStyle.fontSize;
+                if (refFontSize > 2f)
+                    sgLabel.style.fontSize = refFontSize - 2f;
 
-                Label usernameLabel = playerEl.Q<Label>("UsernameLabel");
-                if (usernameLabel == null) return;
-
-                // Remove any previous SG label we injected
-                var existingSg = playerEl.Q<Label>("TRC_SGLabel");
-                existingSg?.RemoveFromHierarchy();
-
-                Player singleGoalie = GetSingleGoalie();
-                if (singleGoalie != null && singleGoalie == player)
+                // Insert as a sibling right after the username label.
+                var parent = usernameLabel.parent;
+                if (parent != null)
                 {
-                    // Clone UsernameLabel's USS classes so font weight/line-height match
-                    var sgLabel = new Label("SG");
-                    sgLabel.name = "TRC_SGLabel";
-                    foreach (var cls in usernameLabel.GetClasses())
-                        sgLabel.AddToClassList(cls);
-                    sgLabel.style.color = new StyleColor(new Color(1f, 0.8f, 0f)); // gold
-                    sgLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    sgLabel.style.marginLeft = 16;
-
-                    // Font size: 2pt smaller than the username. Read from resolvedStyle
-                    // (valid once the scoreboard has been rendered at least once).
-                    float refFontSize = usernameLabel.resolvedStyle.fontSize;
-                    if (refFontSize > 2f)
-                        sgLabel.style.fontSize = refFontSize - 2f;
-
-                    // UsernameLabel may be nested inside a sub-container; insert as a
-                    // sibling in its own parent so the SG badge lands right next to it.
-                    var parent = usernameLabel.parent;
-                    if (parent != null)
-                    {
-                        int idx = parent.IndexOf(usernameLabel);
-                        parent.Insert(idx + 1, sgLabel);
-                    }
-                    else
-                    {
-                        playerEl.Add(sgLabel);
-                    }
+                    int idx = parent.IndexOf(usernameLabel);
+                    parent.Insert(idx + 1, sgLabel);
+                }
+                else
+                {
+                    usernameCell.Add(sgLabel);
                 }
             }
-            catch (System.Exception e)
-            {
-                Debug.LogError($"[SingleGoalieTag] Error in StylePlayer postfix: {e}");
-            }
         }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"[SingleGoalieTag] Error decorating scoreboard row: {e}");
+        }
+    }
+
+    public static void RemoveTag(VisualElement element)
+    {
+        element?.Q<Label>("TRC_SGLabel")?.RemoveFromHierarchy();
     }
 }

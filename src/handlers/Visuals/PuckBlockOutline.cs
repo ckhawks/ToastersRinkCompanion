@@ -194,7 +194,7 @@ public static class PuckBlockOutline
 
         try
         {
-            var player = PlayerManager.Instance?.GetPlayerByClientId(clientId);
+            var player = PlayerRegistry.GetPlayerByClientId(clientId);
             if (player?.PlayerBody?.PlayerMesh == null) return result;
 
             // The local player is skipped: their own body clips the first-person
