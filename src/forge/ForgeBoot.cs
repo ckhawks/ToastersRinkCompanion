@@ -20,8 +20,20 @@ namespace ToastersRinkCompanion.forge;
 /// </summary>
 public static class ForgeBoot
 {
+    /// <summary>
+    /// Forge is not ready for players yet. While false, none of it boots: no prefabs, fly camera
+    /// or editor, its Harmony patches are skipped (Plugin), and the F3 inventory hides Drop.
+    /// TRS has a matching flag. Flip both together.
+    /// </summary>
+    public static readonly bool Released = false;
     public static void Enable()
     {
+        if (!Released)
+        {
+            Plugin.Log("Forge: not released, skipping.");
+            return;
+        }
+
         // Shared source logs through this rather than naming either mod's Plugin.
         ForgeLog.Info = Plugin.Log;
         ForgeLog.Warn = Plugin.LogWarning;
@@ -61,6 +73,8 @@ public static class ForgeBoot
 
     public static void Disable()
     {
+        if (!Released) return;
+
         PieceGrabClient.Shutdown();
         PieceHighlight.Shutdown();
         PieceInteractClient.Shutdown();

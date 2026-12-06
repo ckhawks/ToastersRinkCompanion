@@ -614,11 +614,14 @@ public static class CollectiblesTab
             // walk through. Kept as a SECOND button rather than replacing the first: they are
             // different things to want, and the display is still the right answer for showing
             // somebody a skin.
-            var dropBtn = MakeSmallButton("Drop", UIHelpers.BgButton, () =>
+            if (forge.ForgeBoot.Released)
             {
-                ChatCompat.Send($"/showp {serial}");
-            });
-            actionsCol.Add(dropBtn);
+                var dropBtn = MakeSmallButton("Drop", UIHelpers.BgButton, () =>
+                {
+                    ChatCompat.Send($"/showp {serial}");
+                });
+                actionsCol.Add(dropBtn);
+            }
 
             row.Add(actionsCol);
             itemsContainer.Add(row);

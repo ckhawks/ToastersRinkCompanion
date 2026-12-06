@@ -47,6 +47,9 @@ public class Plugin : IPuckPlugin
                 int failedCount = 0;
                 foreach (var type in typeof(Plugin).Assembly.GetTypes())
                 {
+                    if (!forge.ForgeBoot.Released && (type.Namespace ?? "").StartsWith("ToastersRinkCompanion.forge"))
+                        continue;
+
                     if (type.GetCustomAttributes(typeof(HarmonyPatch), true).Length > 0 ||
                         type.GetNestedTypes(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
                             .Any(t => t.GetCustomAttributes(typeof(HarmonyPatch), true).Length > 0))
