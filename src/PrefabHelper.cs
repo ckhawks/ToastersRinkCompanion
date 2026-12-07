@@ -7,14 +7,32 @@ namespace ToastersRinkCompanion;
 
 public static class PrefabHelper
 {
+    /// <summary>
+    /// The mod's root folder, where assetbundles and other data live. b1494+ loads the DLL
+    /// from a B&lt;version&gt; sub-folder, so step out of it; data stays shared across builds.
+    /// </summary>
+    public static string PluginDataDirectory
+    {
+        get
+        {
+            string dllDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? ".";
+            string name = Path.GetFileName(dllDirectory);
+            bool isVersionFolder = name.Length > 1
+                && (name[0] == 'B' || name[0] == 'b')
+                && ushort.TryParse(name.Substring(1), out _);
+            if (!isVersionFolder)
+                return dllDirectory;
+            return Path.GetDirectoryName(dllDirectory) ?? dllDirectory;
+        }
+    }
+
     public static AssetBundle LoadAssetBundle(string assetBundlePath)
     {
         try
         {
             // You'll need to figure out the actual path to your asset bundle.
             // It could be alongside your DLL, or in a specific mod data folder.
-            string fullPath = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),
-                assetBundlePath);
+            string fullPath = Path.Combine(PluginDataDirectory, assetBundlePath);
 
             if (!File.Exists(fullPath))
             {
