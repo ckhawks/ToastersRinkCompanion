@@ -113,7 +113,7 @@ public static class Opening
                 {
                     Material mat = currentMaterials[i];
 
-                    mat.shader = Shader.Find("Universal Render Pipeline/Lit");
+                    CollectibleMaterials.Prepare(mat);
 
                     if (patternTexture != null && mat.name.Contains("Skinnable"))
                     {

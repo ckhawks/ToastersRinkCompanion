@@ -110,7 +110,7 @@ public static class CollectibleRenderer
                 Material[] currentMaterials = renderer.materials;
                 foreach (var mat in currentMaterials)
                 {
-                    mat.shader = Shader.Find("Universal Render Pipeline/Lit");
+                    CollectibleMaterials.Prepare(mat);
 
                     if (patternTexture != null && mat.name.Contains("Skinnable"))
                     {
