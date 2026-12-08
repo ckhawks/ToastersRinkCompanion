@@ -325,6 +325,10 @@ public static class AIGoalieFilter
             InstallScoreboardFilter(scoreboard);
             (ScoreboardPlayerRowsField?.GetValue(scoreboard) as TableRows<Player>)?.Filter();
             StyleScoreboardServer(scoreboard);
+
+            var teamSelect = UiViews.Get<UITeamSelect>();
+            if (teamSelect != null && TeamSelectStyleCountsMethod != null)
+                TeamSelectStyleCountsMethod.Invoke(teamSelect, null);
         }
         catch (System.Exception e)
         {
@@ -359,6 +363,35 @@ public static class AIGoalieFilter
         {
             try { InstallScoreboardFilter(__instance); }
             catch (Exception e) { Debug.LogError($"[AIGoalieFilter] Scoreboard filter install failed: {e.Message}"); }
+        }
+    }
+
+    private static readonly MethodInfo TeamSelectStyleCountsMethod =
+        AccessTools.Method(typeof(UITeamSelect), "StyleTeamCounts", Type.EmptyTypes);
+
+    /// <summary>
+    /// Leave AI goalies out of the "N PLAYERS" counts on the team select buttons. The view
+    /// counts PlayerRegistry.CountPlayersByTeam, which includes them.
+    /// </summary>
+    [HarmonyPatch(typeof(UITeamSelect), "StyleTeamCounts", new[] { typeof(int), typeof(int) })]
+    public static class TeamSelectCountPatch
+    {
+        [HarmonyPrefix]
+        public static void Prefix(ref int blueCount, ref int redCount)
+        {
+            if (!MessagingHandler.connectedToToastersRink) return;
+            try
+            {
+                foreach (Player player in PlayerRegistry.GetPlayers(false))
+                {
+                    if (!IsAIGoalie(player)) continue;
+                    if (player.Team == PlayerTeam.Blue) blueCount--;
+                    else if (player.Team == PlayerTeam.Red) redCount--;
+                }
+                blueCount = Math.Max(0, blueCount);
+                redCount = Math.Max(0, redCount);
+            }
+            catch (Exception e) { Debug.LogError($"[AIGoalieFilter] Team select count fix failed: {e.Message}"); }
         }
     }
 
