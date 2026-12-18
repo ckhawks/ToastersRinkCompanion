@@ -23,6 +23,7 @@ public static class MessagingHandler
     public static string serverVersion = "";
     public static string serverFlavor = "";
     public static bool serverCompTweaksEnabled = false;
+    public static bool serverIsNoob = false;
 
     // Only run for clients
     public static void Setup()
@@ -74,6 +75,7 @@ public static class MessagingHandler
         connectedToToastersRink = false;
         serverFlavor = "";
         serverCompTweaksEnabled = false;
+        serverIsNoob = false;
 
         PuckScale.currentPuckScale = 1;
         Balls.currentBallsEnabled = false;
@@ -200,6 +202,7 @@ public static class MessagingHandler
                 serverVersion = greetingsPayload.toastersRinkSuiteVersion ?? "";
                 serverFlavor = greetingsPayload.serverFlavor ?? "";
                 serverCompTweaksEnabled = greetingsPayload.compTweaksEnabled;
+                serverIsNoob = greetingsPayload.noobServer;
 
                 string outdatedNote = greetingsPayload.companionTargetVersion == Plugin.MOD_VERSION
                     ? ""
@@ -263,6 +266,7 @@ public static class MessagingHandler
         public string toastersRinkSuiteVersion;
         public string serverFlavor;
         public bool compTweaksEnabled;
+        public bool noobServer;
     }
 
     [Serializable]

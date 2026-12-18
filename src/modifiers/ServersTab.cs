@@ -302,13 +302,7 @@ public static class ServersTab
         // Flavor tag
         if (!string.IsNullOrEmpty(server.flavor))
         {
-            Color flavorColor = server.flavor switch
-            {
-                "chaos" => new Color(1f, 0.6f, 0.1f),
-                "training" => new Color(0.3f, 0.8f, 0.4f),
-                "standard" => new Color(0.3f, 0.5f, 1f),
-                _ => UIHelpers.TextMuted
-            };
+            Color flavorColor = ServerBadges.FlavorColor(server.flavor);
             var flavorLabel = new Label(server.flavor);
             flavorLabel.style.fontSize = 10;
             flavorLabel.style.color = new StyleColor(flavorColor);

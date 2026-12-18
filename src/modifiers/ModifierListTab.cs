@@ -55,13 +55,7 @@ public static class ModifierListTab
             flavorBadge.style.borderBottomLeftRadius = 3;
             flavorBadge.style.borderBottomRightRadius = 3;
 
-            Color flavorColor = flavor.ToLower() switch
-            {
-                "chaos" => new Color(0.9f, 0.55f, 0.1f),
-                "standard" => new Color(0.0f, 0.44f, 0.78f),
-                "training" => new Color(0.35f, 0.76f, 0.32f),
-                _ => new Color(0.5f, 0.5f, 0.5f)
-            };
+            Color flavorColor = ServerBadges.FlavorColor(flavor);
             flavorBadge.style.backgroundColor = new StyleColor(new Color(flavorColor.r * 0.3f, flavorColor.g * 0.3f, flavorColor.b * 0.3f));
             flavorBadge.style.color = new StyleColor(flavorColor);
             topBar.Add(flavorBadge);
