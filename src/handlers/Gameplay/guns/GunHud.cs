@@ -62,6 +62,8 @@ public static class GunHud
     private static Label _value;
     private static Label _deathNotice;
 
+    private static VisualElement _ammoBlock;
+    private static bool _armed = true;
     private static Label _ammo;
     private static Label _magazine;
     private static VisualElement _reloadTrack;
@@ -237,7 +239,9 @@ public static class GunHud
         block.style.bottom = 64;
         block.style.translate = new Translate(CentreOffset + BarWidth + 20f, 0);
         block.pickingMode = PickingMode.Ignore;
+        block.style.display = _armed ? DisplayStyle.Flex : DisplayStyle.None;
         _container.Add(block);
+        _ammoBlock = block;
 
         block.Add(Caption("AMMO"));
 
@@ -370,6 +374,7 @@ public static class GunHud
         _fill = null;
         _value = null;
         _deathNotice = null;
+        _ammoBlock = null;
         _ammo = null;
         _magazine = null;
         _reloadTrack = null;
@@ -404,6 +409,17 @@ public static class GunHud
         _healthFraction = dead ? 1f : fraction;
         _dead = dead;
         _respawnAt = Time.time + respawnIn;
+    }
+
+    /// <summary>
+    /// Shows or hides the ammo readout. Gun mode is opt-in, and a player without a gun can
+    /// still be shot, so health stays up either way.
+    /// </summary>
+    public static void SetArmed(bool armed)
+    {
+        _armed = armed;
+        if (_ammoBlock != null) _ammoBlock.style.display = armed ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!armed) _reloadEnd = 0f;
     }
 
     public static void SetAmmo(int ammo, int magazine)

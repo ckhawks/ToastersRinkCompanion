@@ -64,9 +64,9 @@ public static class StickModifiers
         // High Sticking
         Vector2 min = minStickAngleRef(input);
         Vector2 max = maxStickAngleRef(input);
-        // Gun mode raises the limits on the server too (Suite's HighSticking), and both
-        // sides must agree: the aim angle is compressed against these numbers.
-        bool raised = highStickingEnabled || guns.GunMode.FeatureEnabled;
+        // A drawn gun raises its holder's limits on the server too (Suite's HighSticking), and
+        // both sides must agree: the aim angle is compressed against these numbers.
+        bool raised = highStickingEnabled || guns.GunMode.IsArmed(input.OwnerClientId);
         min.x = raised ? -80f : -25f;
         max.x = raised ? 80f : 80f;
         minStickAngleRef(input) = min;

@@ -20,7 +20,7 @@ public class ModSettings
     // while this is pressed.
     public string fireKeybind { get; set; } = "<mouse>/leftButton";
     // Gun mode reload. R is also the game's Respawn Puck, which spawns a puck here; while
-    // guns are on, a press of this bind reloads and does not also spawn a puck.
+    // you hold a gun, a press of this bind reloads and does not also spawn a puck.
     public string reloadKeybind { get; set; } = "<keyboard>/r";
 
     // Drives both the outline on blocking players and your own shield, so the two

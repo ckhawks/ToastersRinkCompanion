@@ -14,8 +14,8 @@ namespace ToastersRinkCompanion.handlers.guns;
 ///
 /// <list type="bullet">
 /// <item>Mirrors <c>gun_state</c>: whether the mode is on, the gun table, who holds what.</item>
-/// <item>Hides every stick and draws the held gun along the stick's aim ray, so the mouse
-/// aims it exactly the way it moves the stick.</item>
+/// <item>For each player who has drawn a gun (/gun), hides their stick and draws the gun along
+/// the stick's aim ray, so the mouse aims it exactly the way it moves the stick.</item>
 /// <item>Sends trigger edges and reload requests (<c>gun_input</c>). Everything about a
 /// shot, including ammo, is decided by the server.</item>
 /// <item>Renders <c>gun_shots</c>: tracer, muzzle flash, impact, sound, the gun's visual
@@ -52,6 +52,17 @@ public static class GunMode
     private const float CentrePull = 0.6f;
 
     public static bool FeatureEnabled { get; private set; }
+
+    /// <summary>
+    /// Whether this player has drawn a gun. An admin turns gun mode on for the server, then
+    /// each player picks one with /gun; everyone else keeps their stick but can still be shot.
+    /// </summary>
+    public static bool IsArmed(ulong clientId)
+    {
+        return FeatureEnabled && _held.TryGetValue(clientId, out var id) && id != null && _guns.ContainsKey(id);
+    }
+
+    public static bool LocalArmed => IsArmed(LocalClientId);
 
     private static readonly Dictionary<string, GunPayload> _guns = new();
     private static readonly Dictionary<ulong, string> _held = new();
@@ -240,6 +251,13 @@ public static class GunMode
     /// </summary>
     private static void ResetAmmoForHeldGun()
     {
+        if (!LocalArmed)
+        {
+            _ammoGunId = null;
+            _ammo = -1;
+            return;
+        }
+
         var gun = GunFor(LocalClientId);
         if (gun == null || gun.id == _ammoGunId) return;
 
@@ -341,7 +359,6 @@ public static class GunMode
 
     private static void ApplyState(GunStatePayload payload)
     {
-        bool wasEnabled = FeatureEnabled;
         FeatureEnabled = payload.enabled;
 
         _guns.Clear();
@@ -373,7 +390,7 @@ public static class GunMode
             _runnerObject = null;
         }
 
-        if (!FeatureEnabled)
+        if (!LocalArmed)
         {
             ForceRelease();
             _ammo = -1;
@@ -384,9 +401,12 @@ public static class GunMode
             ResetAmmoForHeldGun();
         }
 
-        // Gun mode raises the stick aim limits on the server; ours must match or the
-        // compressed aim angle decodes wrong on one side.
-        if (wasEnabled != FeatureEnabled) StickModifiers.Reapply();
+        if (FeatureEnabled) GunHud.SetArmed(LocalArmed);
+
+        // Drawing a gun raises that player's stick aim limits on the server; ours must match
+        // or the compressed aim angle decodes wrong on one side. Who is armed can change with
+        // any state, so always re-apply.
+        StickModifiers.Reapply();
     }
 
     private static GunPayload GunFor(ulong clientId)
@@ -450,6 +470,14 @@ public static class GunMode
                 if (!MessagingHandler.connectedToToastersRink) return;
                 if (Plugin.fireAction == null) return;
 
+                // No gun drawn: the fire and reload binds stay the game's (Track, Respawn Puck).
+                if (!LocalArmed)
+                {
+                    ForceRelease();
+                    _reloadHeld = false;
+                    return;
+                }
+
                 // Any menu, chat, the scoreboard cursor or one of our panels: clicks belong to
                 // the UI. A press that started there stays ignored until it is let go, so
                 // closing a menu with the button still down does not open fire.
@@ -501,7 +529,7 @@ public static class GunMode
         [HarmonyPostfix]
         public static void Postfix(PlayerInput __instance)
         {
-            if (!FeatureEnabled) return;
+            if (!LocalArmed) return;
             if (Plugin.fireAction == null || !Plugin.fireAction.IsPressed()) return;
             if (NetworkManager.Singleton == null) return;
             if (__instance.OwnerClientId != NetworkManager.Singleton.LocalClientId) return;
@@ -848,6 +876,14 @@ public static class GunMode
             {
                 if (player == null || player.Stick == null || player.StickPositioner == null) continue;
 
+                // Only players who drew a gun swap their stick for it. Their held gun, if they
+                // just put it away, is cleaned up below as unseen.
+                if (!IsArmed(player.OwnerClientId))
+                {
+                    ShowStick(player.Stick);
+                    continue;
+                }
+
                 HideStick(player.Stick);
 
                 // Replay clones share the real player's client id; key them apart.
@@ -911,6 +947,18 @@ public static class GunMode
             // Re-checked every frame: skin and tape changes can switch renderers back on.
             foreach (var renderer in entry.Renderers)
                 if (renderer != null && renderer.enabled) renderer.enabled = false;
+        }
+
+        /// <summary>Puts back a stick hidden by <see cref="HideStick"/>, for a player who put their gun away.</summary>
+        private void ShowStick(Stick stick)
+        {
+            if (!_hiddenSticks.TryGetValue(stick, out var entry)) return;
+
+            var (renderers, wasEnabled) = entry;
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null && wasEnabled[i]) renderers[i].enabled = true;
+
+            _hiddenSticks.Remove(stick);
         }
 
         private Held EnsureHeld(ulong key, GunPayload gun, bool isLocal)

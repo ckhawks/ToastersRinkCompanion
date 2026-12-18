@@ -103,9 +103,9 @@ public static class SpawnPuckKeybind
             }
 
             // The game's own Respawn Puck bind. Vanilla only acts on it in Practice mode, so on
-            // Toaster's Rink it is ours. While guns are on, a press of the reload bind belongs to
-            // the gun, even when both share a key (R by default).
-            bool reloadClaimsPress = guns.GunMode.FeatureEnabled
+            // Toaster's Rink it is ours. While you hold a gun, a press of the reload bind belongs
+            // to the gun, even when both share a key (R by default).
+            bool reloadClaimsPress = guns.GunMode.LocalArmed
                                      && Plugin.reloadAction != null
                                      && Plugin.reloadAction.WasPressedThisFrame();
             if (InputManager.RespawnPuckAction.WasPerformedThisFrame() && !reloadClaimsPress)
