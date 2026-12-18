@@ -326,12 +326,18 @@ public static class PissVisuals
             var input = Player?.PlayerInput;
             if (input == null) return new Vector2(ElevationBias, 0f);
 
-            // Exactly what PlayerCamera does: your own look comes from the unreplicated
-            // client value so it tracks the mouse with no round trip, everyone else's
-            // from the value the server broadcast.
-            Vector2 look = Player.IsLocalPlayer
-                ? input.LookAngleInput.ClientValue
-                : input.LookAngleInput.ServerValue;
+            // Your own look comes from the unreplicated client value so it tracks the mouse
+            // with no round trip. Since b1676 the server only relays other players' look
+            // angle while they hold Look or Track, and clients keep the last one after
+            // release, so outside those binds use the resting angle the owner's look
+            // settles back to.
+            Vector2 look;
+            if (Player.IsLocalPlayer)
+                look = input.LookAngleInput.ClientValue;
+            else if (input.LookInput.ServerValue || input.TrackInput.ServerValue)
+                look = input.LookAngleInput.ServerValue;
+            else
+                look = new Vector2(input.InitialLookAngle, 0f);
 
             return new Vector2(
                 Mathf.Clamp(-look.x + ElevationBias, MinElevation, MaxElevation),
