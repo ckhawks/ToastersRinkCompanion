@@ -67,8 +67,9 @@ public static class ConfirmationDialog
         // Dialog card
         var card = new VisualElement();
         card.style.backgroundColor = new StyleColor(new Color(0.14f, 0.14f, 0.14f));
-        card.style.width = Length.Percent(60);
+        card.style.width = Length.Percent(body != null ? 85 : 60);
         card.style.maxWidth = body != null ? 520 : 400;
+        card.style.maxHeight = Length.Percent(90);
         card.style.paddingTop = 16;
         card.style.paddingBottom = 16;
         card.style.paddingLeft = 20;
@@ -86,6 +87,7 @@ public static class ConfirmationDialog
         titleLabel.style.color = UIHelpers.TextPrimary;
         titleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
         titleLabel.style.marginBottom = 10;
+        titleLabel.style.flexShrink = 0;
         card.Add(titleLabel);
 
         // Message
@@ -93,6 +95,9 @@ public static class ConfirmationDialog
         messageLabel.style.fontSize = 14;
         messageLabel.style.color = UIHelpers.TextSecondary;
         messageLabel.style.whiteSpace = WhiteSpace.Normal;
+        // The card has a maxHeight, so without this the message is squeezed to
+        // one line and its wrapped text gets clipped by the body below it.
+        messageLabel.style.flexShrink = 0;
         messageLabel.style.marginBottom = body != null ? 10 : 16;
         card.Add(messageLabel);
 
@@ -106,6 +111,7 @@ public static class ConfirmationDialog
         var buttonRow = new VisualElement();
         buttonRow.style.flexDirection = FlexDirection.Row;
         buttonRow.style.justifyContent = Justify.FlexEnd;
+        buttonRow.style.flexShrink = 0;
         card.Add(buttonRow);
 
         // Cancel button
@@ -118,7 +124,10 @@ public static class ConfirmationDialog
         cancelBtn.style.paddingBottom = 6;
         cancelBtn.style.paddingLeft = 16;
         cancelBtn.style.paddingRight = 16;
+        cancelBtn.style.marginLeft = 0;
         cancelBtn.style.marginRight = 8;
+        cancelBtn.style.flexShrink = 0;
+        cancelBtn.style.whiteSpace = WhiteSpace.NoWrap;
         cancelBtn.style.borderTopLeftRadius = 4;
         cancelBtn.style.borderTopRightRadius = 4;
         cancelBtn.style.borderBottomLeftRadius = 4;
@@ -137,6 +146,15 @@ public static class ConfirmationDialog
         confirmBtn.style.paddingBottom = 6;
         confirmBtn.style.paddingLeft = 16;
         confirmBtn.style.paddingRight = 16;
+        confirmBtn.style.marginLeft = 0;
+        confirmBtn.style.marginRight = 0;
+        confirmBtn.style.flexShrink = 0;
+        confirmBtn.style.whiteSpace = WhiteSpace.NoWrap;
+        confirmBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+        // Room for the "(3)" countdown suffix, so the button does not shrink
+        // and shift sideways when the countdown ends.
+        if (confirmDelaySeconds > 0f)
+            confirmBtn.style.minWidth = 110;
         confirmBtn.style.borderTopLeftRadius = 4;
         confirmBtn.style.borderTopRightRadius = 4;
         confirmBtn.style.borderBottomLeftRadius = 4;
