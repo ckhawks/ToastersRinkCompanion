@@ -35,6 +35,12 @@ public static class StickModifiers
         ApplyToLocalPlayer();
     }
 
+    /// <summary>Re-applies the limits after something else that affects them changes, like gun mode.</summary>
+    public static void Reapply()
+    {
+        ApplyToLocalPlayer();
+    }
+
     private static void ApplyToLocalPlayer()
     {
         // Apply to ALL players' PlayerInputs (not just local) because
@@ -58,8 +64,11 @@ public static class StickModifiers
         // High Sticking
         Vector2 min = minStickAngleRef(input);
         Vector2 max = maxStickAngleRef(input);
-        min.x = highStickingEnabled ? -80f : -25f;
-        max.x = highStickingEnabled ? 80f : 80f;
+        // Gun mode raises the limits on the server too (Suite's HighSticking), and both
+        // sides must agree: the aim angle is compressed against these numbers.
+        bool raised = highStickingEnabled || guns.GunMode.FeatureEnabled;
+        min.x = raised ? -80f : -25f;
+        max.x = raised ? 80f : 80f;
         minStickAngleRef(input) = min;
         maxStickAngleRef(input) = max;
     }

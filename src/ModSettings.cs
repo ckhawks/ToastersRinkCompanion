@@ -6,9 +6,7 @@ namespace ToastersRinkCompanion;
 
 public class ModSettings
 {
-    public string spawnPuckKeybind { get; set; } = "<keyboard>/g";
-    public string voteYesKeybind { get; set; } = "<keyboard>/f1";
-    public string voteNoKeybind { get; set; } = "<keyboard>/f2";
+    // Spawn puck and vote yes/no use the game's own Respawn Puck, Vote Yes and Vote No binds.
     public string panelKeybind { get; set; } = "<keyboard>/f3";
     public string drillSaveKeybind { get; set; } = "<keyboard>/j";
     public string drillLoadKeybind { get; set; } = "<keyboard>/k";
@@ -18,6 +16,12 @@ public class ModSettings
     // Hold to relieve yourself, when the server has pissing switched on.
     // Not P: that is the game's own Position Select.
     public string pissKeybind { get; set; } = "<keyboard>/n";
+    // Gun mode trigger. Left click is also the game's Track bind; GunMode holds Track off
+    // while this is pressed.
+    public string fireKeybind { get; set; } = "<mouse>/leftButton";
+    // Gun mode reload. R is also the game's Respawn Puck, which spawns a puck here; while
+    // guns are on, a press of this bind reloads and does not also spawn a puck.
+    public string reloadKeybind { get; set; } = "<keyboard>/r";
 
     // Drives both the outline on blocking players and your own shield, so the two
     // always read as the same ability. Yellow by default.
@@ -103,14 +107,14 @@ public class ModSettings
 
     public void MigrateKeybinds()
     {
-        voteYesKeybind = MigrateKeyValue(voteYesKeybind);
-        voteNoKeybind = MigrateKeyValue(voteNoKeybind);
         panelKeybind = MigrateKeyValue(panelKeybind);
         drillSaveKeybind = MigrateKeyValue(drillSaveKeybind);
         drillLoadKeybind = MigrateKeyValue(drillLoadKeybind);
         openCaseKeybind = MigrateKeyValue(openCaseKeybind);
         puckBlockKeybind = MigrateKeyValue(puckBlockKeybind);
         pissKeybind = MigrateKeyValue(pissKeybind);
+        fireKeybind = MigrateKeyValue(fireKeybind);
+        reloadKeybind = MigrateKeyValue(reloadKeybind);
     }
 
     private static string MigrateKeyValue(string value)

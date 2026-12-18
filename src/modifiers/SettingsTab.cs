@@ -81,26 +81,12 @@ public static class SettingsTab
 
         var settings = Plugin.modSettings;
 
-        BuildKeybindRow(scrollView, "Spawn Puck Bind", settings.spawnPuckKeybind, val =>
-        {
-            settings.spawnPuckKeybind = val;
-            settings.Save();
-            Plugin.RecreateAction(ref Plugin.spawnPuckAction, val);
-        });
-
-        BuildKeybindRow(scrollView, "Vote Yes", settings.voteYesKeybind, val =>
-        {
-            settings.voteYesKeybind = val;
-            settings.Save();
-            Plugin.RecreateAction(ref Plugin.voteYesAction, val);
-        });
-
-        BuildKeybindRow(scrollView, "Vote No", settings.voteNoKeybind, val =>
-        {
-            settings.voteNoKeybind = val;
-            settings.Save();
-            Plugin.RecreateAction(ref Plugin.voteNoAction, val);
-        });
+        var vanillaNote = new Label("Spawn Puck, Vote Yes and Vote No use the game's Respawn Puck, Vote Yes and Vote No binds. Change them in Settings > Controls.");
+        vanillaNote.style.fontSize = 13;
+        vanillaNote.style.color = new Color(0.7f, 0.7f, 0.7f);
+        vanillaNote.style.whiteSpace = WhiteSpace.Normal;
+        vanillaNote.style.marginBottom = 10;
+        scrollView.Add(vanillaNote);
 
         BuildKeybindRow(scrollView, "Open Panel", settings.panelKeybind, val =>
         {
@@ -147,6 +133,21 @@ public static class SettingsTab
             Plugin.RecreateAction(ref Plugin.pissAction, val);
             // Rebinding mid-stream would strand the held state on both ends.
             handlers.PissInput.ForceRelease();
+        });
+
+        BuildKeybindRow(scrollView, "Fire Gun (Gun Mode)", settings.fireKeybind, val =>
+        {
+            settings.fireKeybind = val;
+            settings.Save();
+            Plugin.RecreateAction(ref Plugin.fireAction, val);
+            handlers.guns.GunMode.ForceRelease();
+        });
+
+        BuildKeybindRow(scrollView, "Reload Gun (Gun Mode)", settings.reloadKeybind, val =>
+        {
+            settings.reloadKeybind = val;
+            settings.Save();
+            Plugin.RecreateAction(ref Plugin.reloadAction, val);
         });
 
         BuildColorRow(scrollView, "Puck Block Color", settings.puckBlockColor, val =>

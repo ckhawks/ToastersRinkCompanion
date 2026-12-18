@@ -1,0 +1,429 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ToastersRinkCompanion.handlers.guns;
+
+/// <summary>
+/// Minimal binary glTF (.glb) loader for the gun models. Loads straight from the Blender
+/// exports, so adding a gun needs no Unity project or asset bundle build.
+///
+/// Supports what those exports use and nothing more: a node hierarchy with TRS
+/// transforms, triangle primitives with POSITION / NORMAL, and flat PBR material colours.
+/// Textures, skins, morph targets, animations and sparse accessors are ignored.
+///
+/// Every primitive is baked into model space and merged into one mesh per material, so a
+/// 60-part gun becomes a handful of draw calls. One named node (and its children) can be
+/// kept apart as a movable part, such as the magazine, and named nodes can be left out.
+///
+/// glTF is right-handed and Unity left-handed. Negating Z converts between them and keeps
+/// the Blender exporter's barrel direction (glTF -Z) pointing down Unity +Z, which is the
+/// forward the gun holder aims.
+/// </summary>
+public static class GlbLoader
+{
+    private const uint GlbMagic = 0x46546C67;
+    private const uint ChunkJson = 0x4E4F534A;
+    private const uint ChunkBin = 0x004E4942;
+
+    private const int ComponentFloat = 5126;
+    private const int ComponentUShort = 5123;
+    private const int ComponentUInt = 5125;
+    private const int ComponentUByte = 5121;
+
+    public class LoadedModel
+    {
+        /// <summary>Root object, inactive, normalized so the barrel points down +Z.</summary>
+        public GameObject Root;
+
+        /// <summary>Model-space bounds of every mesh, after the handedness flip.</summary>
+        public Bounds Bounds;
+
+        /// <summary>Model-space position of a node named "Muzzle", if the export has one.</summary>
+        public Vector3? Muzzle;
+
+        /// <summary>Model-space position of a node named "Ejection" or "EjectionPort", if any.</summary>
+        public Vector3? Ejection;
+
+        /// <summary>
+        /// The split-off part, a child of <see cref="Root"/> named "Part" whose origin is the
+        /// middle of its geometry. Null when no part node was asked for or found.
+        /// </summary>
+        public Transform Part;
+    }
+
+    /// <summary>Merge groups: everything else, and the split-off part.</summary>
+    private const int GroupMain = 0;
+    private const int GroupPart = 1;
+
+    private class Markers
+    {
+        public Vector3? Muzzle;
+        public Vector3? Ejection;
+    }
+
+    private class Batch
+    {
+        public readonly List<Vector3> Positions = new();
+        public readonly List<Vector3> Normals = new();
+        public readonly List<int> Indices = new();
+    }
+
+    /// <param name="partNode">Node to keep as its own movable child, or null.</param>
+    /// <param name="hiddenNodes">Nodes left out entirely, with their children.</param>
+    public static LoadedModel Load(string path, Shader shader, string partNode = null, ICollection<string> hiddenNodes = null)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+
+        if (bytes.Length < 20 || BitConverter.ToUInt32(bytes, 0) != GlbMagic)
+            throw new InvalidDataException($"{Path.GetFileName(path)} is not a .glb file");
+
+        JObject json = null;
+        int binOffset = -1;
+
+        int offset = 12;
+        while (offset + 8 <= bytes.Length)
+        {
+            int chunkLength = BitConverter.ToInt32(bytes, offset);
+            uint chunkType = BitConverter.ToUInt32(bytes, offset + 4);
+            int chunkStart = offset + 8;
+
+            if (chunkType == ChunkJson) json = JObject.Parse(Encoding.UTF8.GetString(bytes, chunkStart, chunkLength));
+            else if (chunkType == ChunkBin) binOffset = chunkStart;
+
+            offset = chunkStart + chunkLength;
+        }
+
+        if (json == null || binOffset < 0)
+            throw new InvalidDataException($"{Path.GetFileName(path)} has no JSON or BIN chunk");
+
+        var nodes = (JArray)json["nodes"] ?? new JArray();
+        var meshes = (JArray)json["meshes"] ?? new JArray();
+        var materials = (JArray)json["materials"] ?? new JArray();
+
+        var batches = new Dictionary<(int Group, int Material), Batch>();
+        var markers = new Markers();
+        var walk = new Walk
+        {
+            PartNode = partNode,
+            Hidden = hiddenNodes,
+        };
+
+        // Walk from the scene roots so parent transforms are composed in order.
+        var parentOf = new Dictionary<int, int>();
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i]["children"] is JArray children)
+                foreach (var child in children) parentOf[(int)child] = i;
+        }
+
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (parentOf.ContainsKey(i)) continue;
+            Visit(json, bytes, binOffset, nodes, meshes, i, Matrix4x4.identity, GroupMain, batches, markers, walk);
+        }
+
+        var root = new GameObject("GunModel");
+        root.SetActive(false);
+
+        bool hasBounds = false;
+        var bounds = new Bounds();
+
+        // The part is re-centred on its own middle so it can be moved and turned about it.
+        Transform part = null;
+        Vector3 partCentre = Vector3.zero;
+        if (HasGroup(batches.Keys, GroupPart))
+        {
+            bool first = true;
+            var partBounds = new Bounds();
+            foreach (var kvp in batches)
+            {
+                if (kvp.Key.Group != GroupPart) continue;
+                foreach (var p in kvp.Value.Positions)
+                {
+                    if (first) partBounds = new Bounds(p, Vector3.zero);
+                    else partBounds.Encapsulate(p);
+                    first = false;
+                }
+            }
+
+            partCentre = partBounds.center;
+            part = new GameObject("Part").transform;
+            part.SetParent(root.transform, false);
+            part.localPosition = partCentre;
+        }
+
+        foreach (var kvp in batches)
+        {
+            var batch = kvp.Value;
+            if (batch.Indices.Count == 0) continue;
+
+            bool isPart = kvp.Key.Group == GroupPart;
+            if (isPart)
+            {
+                for (int i = 0; i < batch.Positions.Count; i++) batch.Positions[i] -= partCentre;
+            }
+
+            var mesh = new Mesh { name = $"gun_{(isPart ? "part" : "main")}_mat{kvp.Key.Material}" };
+            if (batch.Positions.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(batch.Positions);
+            mesh.SetNormals(batch.Normals);
+            mesh.SetTriangles(batch.Indices, 0);
+            mesh.RecalculateBounds();
+
+            var meshBounds = mesh.bounds;
+            if (isPart) meshBounds.center += partCentre;
+
+            if (!hasBounds)
+            {
+                bounds = meshBounds;
+                hasBounds = true;
+            }
+            else
+            {
+                bounds.Encapsulate(meshBounds);
+            }
+
+            var piece = new GameObject(mesh.name);
+            piece.transform.SetParent(isPart ? part : root.transform, false);
+            piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+
+            int material = kvp.Key.Material;
+            var renderer = piece.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = BuildMaterial(shader, material >= 0 && material < materials.Count ? materials[material] : null);
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+        }
+
+        return new LoadedModel
+        {
+            Root = root,
+            Bounds = bounds,
+            Muzzle = markers.Muzzle,
+            Ejection = markers.Ejection,
+            Part = part,
+        };
+    }
+
+    private class Walk
+    {
+        public string PartNode;
+        public ICollection<string> Hidden;
+    }
+
+    private static bool HasGroup(IEnumerable<(int Group, int Material)> keys, int group)
+    {
+        foreach (var key in keys)
+            if (key.Group == group) return true;
+        return false;
+    }
+
+    private static void Visit(JObject json, byte[] bytes, int binOffset, JArray nodes, JArray meshes, int index,
+        Matrix4x4 parent, int group, Dictionary<(int Group, int Material), Batch> batches, Markers markers, Walk walk)
+    {
+        var node = nodes[index];
+        Matrix4x4 world = parent * LocalMatrix(node);
+
+        string name = (string)node["name"];
+        if (name != null && walk.Hidden != null && walk.Hidden.Contains(name)) return;
+        if (name != null && name == walk.PartNode) group = GroupPart;
+
+        if (name != null)
+        {
+            if (name.Equals("Muzzle", StringComparison.OrdinalIgnoreCase))
+                markers.Muzzle = world.MultiplyPoint3x4(Vector3.zero);
+            else if (name.Equals("Ejection", StringComparison.OrdinalIgnoreCase) || name.Equals("EjectionPort", StringComparison.OrdinalIgnoreCase))
+                markers.Ejection = world.MultiplyPoint3x4(Vector3.zero);
+        }
+
+        if (node["mesh"] != null)
+        {
+            var mesh = meshes[(int)node["mesh"]];
+            foreach (var primitive in (JArray)mesh["primitives"])
+                AddPrimitive(json, bytes, binOffset, primitive, world, group, batches);
+        }
+
+        if (node["children"] is JArray children)
+        {
+            foreach (var child in children)
+                Visit(json, bytes, binOffset, nodes, meshes, (int)child, world, group, batches, markers, walk);
+        }
+    }
+
+    /// <summary>A node's local transform, already converted to Unity's handedness.</summary>
+    private static Matrix4x4 LocalMatrix(JToken node)
+    {
+        if (node["matrix"] is JArray m && m.Count == 16)
+        {
+            // glTF matrices are column-major; flip Z by conjugating with S = diag(1,1,-1,1).
+            var raw = new Matrix4x4();
+            for (int col = 0; col < 4; col++)
+            for (int row = 0; row < 4; row++)
+                raw[row, col] = (float)m[col * 4 + row];
+
+            var flip = Matrix4x4.Scale(new Vector3(1f, 1f, -1f));
+            return flip * raw * flip;
+        }
+
+        Vector3 t = Vector3.zero;
+        Quaternion r = Quaternion.identity;
+        Vector3 s = Vector3.one;
+
+        if (node["translation"] is JArray ta) t = new Vector3((float)ta[0], (float)ta[1], -(float)ta[2]);
+        if (node["rotation"] is JArray ra) r = new Quaternion(-(float)ra[0], -(float)ra[1], (float)ra[2], (float)ra[3]);
+        if (node["scale"] is JArray sa) s = new Vector3((float)sa[0], (float)sa[1], (float)sa[2]);
+
+        return Matrix4x4.TRS(t, r, s);
+    }
+
+    private static void AddPrimitive(JObject json, byte[] bytes, int binOffset, JToken primitive, Matrix4x4 world,
+        int group, Dictionary<(int Group, int Material), Batch> batches)
+    {
+        int mode = primitive["mode"] != null ? (int)primitive["mode"] : 4;
+        if (mode != 4) return;
+
+        var attributes = primitive["attributes"];
+        if (attributes?["POSITION"] == null) return;
+
+        int materialIndex = primitive["material"] != null ? (int)primitive["material"] : -1;
+        if (!batches.TryGetValue((group, materialIndex), out var batch))
+        {
+            batch = new Batch();
+            batches[(group, materialIndex)] = batch;
+        }
+
+        float[] positions = ReadFloats(json, bytes, binOffset, (int)attributes["POSITION"], 3);
+        float[] normals = attributes["NORMAL"] != null ? ReadFloats(json, bytes, binOffset, (int)attributes["NORMAL"], 3) : null;
+
+        int vertexCount = positions.Length / 3;
+        int baseVertex = batch.Positions.Count;
+
+        Matrix4x4 normalMatrix = world.inverse.transpose;
+
+        for (int v = 0; v < vertexCount; v++)
+        {
+            var p = new Vector3(positions[v * 3], positions[v * 3 + 1], -positions[v * 3 + 2]);
+            batch.Positions.Add(world.MultiplyPoint3x4(p));
+
+            if (normals != null)
+            {
+                var n = new Vector3(normals[v * 3], normals[v * 3 + 1], -normals[v * 3 + 2]);
+                batch.Normals.Add(normalMatrix.MultiplyVector(n).normalized);
+            }
+            else
+            {
+                batch.Normals.Add(Vector3.up);
+            }
+        }
+
+        int[] indices;
+        if (primitive["indices"] != null)
+        {
+            indices = ReadIndices(json, bytes, binOffset, (int)primitive["indices"]);
+        }
+        else
+        {
+            indices = new int[vertexCount];
+            for (int i = 0; i < vertexCount; i++) indices[i] = i;
+        }
+
+        // Negating one axis mirrors the mesh, so winding has to be reversed to keep faces
+        // pointing out. A node with a negative-determinant transform mirrors it back.
+        bool reverse = world.determinant >= 0f;
+
+        for (int i = 0; i + 2 < indices.Length; i += 3)
+        {
+            if (reverse)
+            {
+                batch.Indices.Add(baseVertex + indices[i]);
+                batch.Indices.Add(baseVertex + indices[i + 2]);
+                batch.Indices.Add(baseVertex + indices[i + 1]);
+            }
+            else
+            {
+                batch.Indices.Add(baseVertex + indices[i]);
+                batch.Indices.Add(baseVertex + indices[i + 1]);
+                batch.Indices.Add(baseVertex + indices[i + 2]);
+            }
+        }
+    }
+
+    private static float[] ReadFloats(JObject json, byte[] bytes, int binOffset, int accessorIndex, int components)
+    {
+        var accessor = json["accessors"][accessorIndex];
+        if ((int)accessor["componentType"] != ComponentFloat)
+            throw new InvalidDataException("Only float vertex attributes are supported");
+
+        int count = (int)accessor["count"];
+        var view = json["bufferViews"][(int)accessor["bufferView"]];
+
+        int start = binOffset + ((int?)view["byteOffset"] ?? 0) + ((int?)accessor["byteOffset"] ?? 0);
+        int stride = (int?)view["byteStride"] ?? components * 4;
+
+        var result = new float[count * components];
+        for (int i = 0; i < count; i++)
+        {
+            int at = start + i * stride;
+            for (int c = 0; c < components; c++)
+                result[i * components + c] = BitConverter.ToSingle(bytes, at + c * 4);
+        }
+
+        return result;
+    }
+
+    private static int[] ReadIndices(JObject json, byte[] bytes, int binOffset, int accessorIndex)
+    {
+        var accessor = json["accessors"][accessorIndex];
+        int type = (int)accessor["componentType"];
+        int count = (int)accessor["count"];
+        var view = json["bufferViews"][(int)accessor["bufferView"]];
+
+        int start = binOffset + ((int?)view["byteOffset"] ?? 0) + ((int?)accessor["byteOffset"] ?? 0);
+
+        var result = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            result[i] = type switch
+            {
+                ComponentUShort => BitConverter.ToUInt16(bytes, start + i * 2),
+                ComponentUInt => (int)BitConverter.ToUInt32(bytes, start + i * 4),
+                ComponentUByte => bytes[start + i],
+                _ => throw new InvalidDataException($"Unsupported index component type {type}"),
+            };
+        }
+
+        return result;
+    }
+
+    private static Material BuildMaterial(Shader shader, JToken source)
+    {
+        var material = new Material(shader);
+
+        Color color = new Color(0.25f, 0.25f, 0.25f, 1f);
+        float metallic = 0f;
+        float roughness = 0.6f;
+
+        var pbr = source?["pbrMetallicRoughness"];
+        if (pbr != null)
+        {
+            if (pbr["baseColorFactor"] is JArray c && c.Count >= 3)
+            {
+                // glTF colour factors are linear; Material.SetColor expects sRGB.
+                color = new Color((float)c[0], (float)c[1], (float)c[2], 1f).gamma;
+            }
+
+            if (pbr["metallicFactor"] != null) metallic = (float)pbr["metallicFactor"];
+            if (pbr["roughnessFactor"] != null) roughness = (float)pbr["roughnessFactor"];
+        }
+
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+        if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 1f - roughness);
+
+        return material;
+    }
+}

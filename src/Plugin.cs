@@ -18,15 +18,14 @@ public class Plugin : IPuckPlugin
 
     static readonly Harmony harmony = new Harmony(MOD_GUID);
     
-    public static InputAction spawnPuckAction;
-    public static InputAction voteYesAction;
-    public static InputAction voteNoAction;
     public static InputAction panelAction;
     public static InputAction drillSaveAction;
     public static InputAction drillLoadAction;
     public static InputAction openCaseAction;
     public static InputAction puckBlockAction;
     public static InputAction pissAction;
+    public static InputAction fireAction;
+    public static InputAction reloadAction;
     public static ModSettings modSettings;
 
     public bool OnEnable()
@@ -84,15 +83,14 @@ public class Plugin : IPuckPlugin
                 modSettings = ModSettings.Load();
                 modSettings.Save(); // So that it writes any missing config values immediately
 
-                RecreateAction(ref spawnPuckAction, modSettings.spawnPuckKeybind);
-                RecreateAction(ref voteYesAction,   modSettings.voteYesKeybind);
-                RecreateAction(ref voteNoAction,    modSettings.voteNoKeybind);
                 RecreateAction(ref panelAction,     modSettings.panelKeybind);
                 RecreateAction(ref drillSaveAction, modSettings.drillSaveKeybind);
                 RecreateAction(ref drillLoadAction, modSettings.drillLoadKeybind);
                 RecreateAction(ref openCaseAction,  modSettings.openCaseKeybind);
                 RecreateAction(ref puckBlockAction, modSettings.puckBlockKeybind);
                 RecreateAction(ref pissAction,      modSettings.pissKeybind);
+                RecreateAction(ref fireAction,      modSettings.fireKeybind);
+                RecreateAction(ref reloadAction,    modSettings.reloadKeybind);
 
                 // Forge: piece prefabs, the grab, the fly camera and the editor. Inert until
                 // a server running TRS greets this client.
@@ -133,15 +131,14 @@ public class Plugin : IPuckPlugin
             try { ModInputCapture.Disable(); }
             catch (Exception e) { LogError($"ModInputCapture.Disable failed: {e.Message}"); }
 
-            DisposeAction(ref spawnPuckAction);
-            DisposeAction(ref voteYesAction);
-            DisposeAction(ref voteNoAction);
             DisposeAction(ref panelAction);
             DisposeAction(ref drillSaveAction);
             DisposeAction(ref drillLoadAction);
             DisposeAction(ref openCaseAction);
             DisposeAction(ref puckBlockAction);
             DisposeAction(ref pissAction);
+            DisposeAction(ref fireAction);
+            DisposeAction(ref reloadAction);
 
             Plugin.Log($"Disabled! Goodbye!");
             return true;

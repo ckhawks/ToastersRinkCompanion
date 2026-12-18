@@ -65,6 +65,12 @@
     <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFolder="$(PluginTargetDir)" OverwriteReadOnlyFiles="true" Condition="'$(PluginTargetDir)' != ''" />
 
     <Message Importance="high" Text="Copied $(AssemblyName).dll to $(PluginTargetDir)" Condition="'$(PluginTargetDir)' != ''" />
+
+    <!-- Gun mode models, casings and sounds live in the mod root beside assetbundles, shared across B<n> folders. -->
+    <ItemGroup>
+      <GunAssets Include="guns\**\*.glb;guns\**\*.wav" />
+    </ItemGroup>
+    <Copy SourceFiles="@(GunAssets)" DestinationFiles="@(GunAssets->'$(PluginTargetDir)\..\guns\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" Condition="'$(PluginTargetDir)' != ''" />
   </Target>
 
 </Project>

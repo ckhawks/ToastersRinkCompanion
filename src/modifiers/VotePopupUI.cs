@@ -171,7 +171,7 @@ public static class VotePopupUI
         _container.Add(buttonRow);
 
         _yesButton = new Button(() => ModifierMessaging.SendCastVote(true));
-        _yesButton.text = $"[{SettingsTab.GetKeyDisplayName(Plugin.modSettings.voteYesKeybind)}] Yes";
+        _yesButton.text = $"[{InputManager.GetKeyBindDisplayString(InputManager.VoteYesAction)}] Yes";
         _yesButton.style.backgroundColor = new StyleColor(new Color(0.03f, 0.7f, 0.34f));
         _yesButton.style.color = Color.white;
         _yesButton.style.fontSize = 15;
@@ -188,7 +188,7 @@ public static class VotePopupUI
         buttonRow.Add(_yesButton);
 
         _noButton = new Button(() => ModifierMessaging.SendCastVote(false));
-        _noButton.text = $"[{SettingsTab.GetKeyDisplayName(Plugin.modSettings.voteNoKeybind)}] No";
+        _noButton.text = $"[{InputManager.GetKeyBindDisplayString(InputManager.VoteNoAction)}] No";
         _noButton.style.backgroundColor = new StyleColor(new Color(0.9f, 0.1f, 0.1f));
         _noButton.style.color = Color.white;
         _noButton.style.fontSize = 15;
@@ -281,8 +281,8 @@ public static class VotePopupUI
         ApplyPosition();
         _resultLabel.style.display = DisplayStyle.None;
         _initiatorLabel.style.display = DisplayStyle.Flex;
-        _yesButton.text = $"[{SettingsTab.GetKeyDisplayName(Plugin.modSettings.voteYesKeybind)}] Yes";
-        _noButton.text = $"[{SettingsTab.GetKeyDisplayName(Plugin.modSettings.voteNoKeybind)}] No";
+        _yesButton.text = $"[{InputManager.GetKeyBindDisplayString(InputManager.VoteYesAction)}] Yes";
+        _noButton.text = $"[{InputManager.GetKeyBindDisplayString(InputManager.VoteNoAction)}] No";
         _yesButton.SetEnabled(true);
         _noButton.SetEnabled(true);
         // Buttons become clickable for a real vote (the rest stays pass-through).

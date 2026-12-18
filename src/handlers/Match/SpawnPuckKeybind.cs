@@ -102,7 +102,13 @@ public static class SpawnPuckKeybind
                 return;
             }
 
-            if (Plugin.spawnPuckAction.WasPressedThisFrame())
+            // The game's own Respawn Puck bind. Vanilla only acts on it in Practice mode, so on
+            // Toaster's Rink it is ours. While guns are on, a press of the reload bind belongs to
+            // the gun, even when both share a key (R by default).
+            bool reloadClaimsPress = guns.GunMode.FeatureEnabled
+                                     && Plugin.reloadAction != null
+                                     && Plugin.reloadAction.WasPressedThisFrame();
+            if (InputManager.RespawnPuckAction.WasPerformedThisFrame() && !reloadClaimsPress)
             {
                 if (Time.time - lastPressTimeSpawnPuck > pressCooldown){
                     lastPressTimeSpawnPuck = Time.time;
@@ -141,8 +147,10 @@ public static class SpawnPuckKeybind
 
             // Configurable keybinds
             {
-                bool voteYes = Plugin.voteYesAction.WasPressedThisFrame();
-                bool voteNo = Plugin.voteNoAction.WasPressedThisFrame();
+                // The game's own Vote Yes / Vote No binds. Vanilla only casts when one of its
+                // own votes is pending, so a modifier vote does not cast a vanilla one too.
+                bool voteYes = InputManager.VoteYesAction.WasPerformedThisFrame();
+                bool voteNo = InputManager.VoteNoAction.WasPerformedThisFrame();
                 if (voteYes || voteNo)
                 {
                     if (ModifierRegistry.CurrentVote != null && Time.time - lastPressTimeVote > pressCooldown)

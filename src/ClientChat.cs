@@ -26,36 +26,7 @@ public static class ClientChat
             // Plugin.Log($"setkeybindpre");
             if (content.ToLower().StartsWith("/setkeybind"))
             {
-                if (args.Length < 3)
-                {
-                    Plugin.AddLocalChatMessage($"Please write what you would like to set a keybind for, and what the key is. /setkeybind spawnpuck q");
-                    return false;
-                }
-
-                if (args[1].ToLower() != "spawnpuck")
-                {
-                    Plugin.AddLocalChatMessage($"At this moment, you can only customize the keybind of spawnpuck. /setkeybind spawnpuck q");
-                    return false;
-                }
-                
-                string newBindingPath = $"<keyboard>/{args[2].ToLower()}";
-                Plugin.modSettings.spawnPuckKeybind = newBindingPath;
-                Plugin.modSettings.Save();
-                Plugin.AddLocalChatMessage($"Your keybind for spawnpuck has been set to {Plugin.modSettings.spawnPuckKeybind}. If this is not a valid input action, it will not work.");
-                Plugin.spawnPuckAction.Disable();
-                if (Plugin.spawnPuckAction.bindings.Count > 0)
-                {
-                    // Change the first binding
-                    Plugin.spawnPuckAction.ChangeBinding(0).To(binding: new InputBinding(newBindingPath));
-                }
-                else
-                {
-                    // If no binding exists, add one
-                    Plugin.spawnPuckAction.AddBinding(newBindingPath);
-                }
-                
-                Plugin.spawnPuckAction.Enable();
-                
+                Plugin.AddLocalChatMessage("Spawn puck now uses the game's Respawn Puck bind. Change it in Settings > Controls.");
                 return false;
             }
 
@@ -192,13 +163,23 @@ public static class ClientChat
             }
             if (content.Contains("%spawnPuckKeybind%"))
             {
-                string displayName = GetKeyDisplayName(Plugin.modSettings.spawnPuckKeybind);
+                string displayName = InputManager.GetKeyBindDisplayString(InputManager.RespawnPuckAction);
                 content = content.Replace("%spawnPuckKeybind%", displayName);
             }
             if (content.Contains("%pissKeybind%"))
             {
                 string displayName = GetKeyDisplayName(Plugin.modSettings.pissKeybind);
                 content = content.Replace("%pissKeybind%", displayName);
+            }
+            if (content.Contains("%fireKeybind%"))
+            {
+                string displayName = GetKeyDisplayName(Plugin.modSettings.fireKeybind);
+                content = content.Replace("%fireKeybind%", displayName);
+            }
+            if (content.Contains("%reloadKeybind%"))
+            {
+                string displayName = GetKeyDisplayName(Plugin.modSettings.reloadKeybind);
+                content = content.Replace("%reloadKeybind%", displayName);
             }
             return content;
         }
@@ -209,6 +190,9 @@ public static class ClientChat
             if (keybind.Contains("/"))
             {
                 string key = keybind.Substring(keybind.LastIndexOf('/') + 1);
+                if (key == "leftButton") return "LEFT CLICK";
+                if (key == "rightButton") return "RIGHT CLICK";
+                if (key == "middleButton") return "MIDDLE CLICK";
                 return key.ToUpper();
             }
             // Handle simple names like "f3"

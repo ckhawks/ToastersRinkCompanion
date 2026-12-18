@@ -98,6 +98,7 @@ public static class MessagingHandler
         StarPlayerGlow.Cleanup();
         PissVisuals.Clear();
         PissHUD.Clear();
+        handlers.guns.GunMode.Clear();
 
         ToastersRinkCompanion.modifiers.ModifierRegistry.Clear();
         ToastersRinkCompanion.modifiers.ServerState.Clear();
@@ -155,6 +156,7 @@ public static class MessagingHandler
             PissVisuals.RegisterHandlers();
             PissInput.RegisterHandlers();
             PissHUD.RegisterHandlers();
+            handlers.guns.GunMode.RegisterHandlers();
 
             // Prop toggles
             Cones.RegisterHandlers();
