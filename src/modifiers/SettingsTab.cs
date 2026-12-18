@@ -135,6 +135,13 @@ public static class SettingsTab
             handlers.PissInput.ForceRelease();
         });
 
+        BuildKeybindRow(scrollView, "Swap Handedness (Experimental)", settings.handednessSwapKeybind, val =>
+        {
+            settings.handednessSwapKeybind = val;
+            settings.Save();
+            Plugin.RecreateAction(ref Plugin.handednessSwapAction, val);
+        });
+
         BuildKeybindRow(scrollView, "Fire Gun (Gun Mode)", settings.fireKeybind, val =>
         {
             settings.fireKeybind = val;

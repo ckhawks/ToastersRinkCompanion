@@ -24,6 +24,7 @@ public class Plugin : IPuckPlugin
     public static InputAction openCaseAction;
     public static InputAction puckBlockAction;
     public static InputAction pissAction;
+    public static InputAction handednessSwapAction;
     public static InputAction fireAction;
     public static InputAction reloadAction;
     public static ModSettings modSettings;
@@ -89,6 +90,7 @@ public class Plugin : IPuckPlugin
                 RecreateAction(ref openCaseAction,  modSettings.openCaseKeybind);
                 RecreateAction(ref puckBlockAction, modSettings.puckBlockKeybind);
                 RecreateAction(ref pissAction,      modSettings.pissKeybind);
+                RecreateAction(ref handednessSwapAction, modSettings.handednessSwapKeybind);
                 RecreateAction(ref fireAction,      modSettings.fireKeybind);
                 RecreateAction(ref reloadAction,    modSettings.reloadKeybind);
 
@@ -137,6 +139,7 @@ public class Plugin : IPuckPlugin
             DisposeAction(ref openCaseAction);
             DisposeAction(ref puckBlockAction);
             DisposeAction(ref pissAction);
+            DisposeAction(ref handednessSwapAction);
             DisposeAction(ref fireAction);
             DisposeAction(ref reloadAction);
 

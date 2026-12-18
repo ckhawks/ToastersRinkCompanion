@@ -16,6 +16,8 @@ public class ModSettings
     // Hold to relieve yourself, when the server has pissing switched on.
     // Not P: that is the game's own Position Select.
     public string pissKeybind { get; set; } = "<keyboard>/n";
+    // Experimental: swap stick hands. Costs stamina and has a cooldown, set by the server.
+    public string handednessSwapKeybind { get; set; } = "<keyboard>/h";
     // Gun mode trigger. Left click is also the game's Track bind; GunMode holds Track off
     // while this is pressed.
     public string fireKeybind { get; set; } = "<mouse>/leftButton";
@@ -113,6 +115,7 @@ public class ModSettings
         openCaseKeybind = MigrateKeyValue(openCaseKeybind);
         puckBlockKeybind = MigrateKeyValue(puckBlockKeybind);
         pissKeybind = MigrateKeyValue(pissKeybind);
+        handednessSwapKeybind = MigrateKeyValue(handednessSwapKeybind);
         fireKeybind = MigrateKeyValue(fireKeybind);
         reloadKeybind = MigrateKeyValue(reloadKeybind);
     }

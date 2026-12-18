@@ -156,6 +156,7 @@ public static class MessagingHandler
             PissVisuals.RegisterHandlers();
             PissInput.RegisterHandlers();
             PissHUD.RegisterHandlers();
+            HandednessSwapInput.RegisterHandlers();
             handlers.guns.GunMode.RegisterHandlers();
 
             // Prop toggles

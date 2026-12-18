@@ -46,6 +46,7 @@ public static class ModifierRegistry
         handlers.StickModifiers.SetFreeBlade(ActiveModifiers.Exists(m => m.key == "freeblade"));
         handlers.StickModifiers.SetHighSticking(ActiveModifiers.Exists(m => m.key == "highsticking"));
         handlers.PuckBlockInput.SetModifierEnabled(ActiveModifiers.Exists(m => m.key == "puckbodyblock"));
+        handlers.HandednessSwapInput.SetDisabledByServer(ActiveModifiers.Exists(m => m.key == "disablehandednessswap"));
     }
 
     public static void Clear()
@@ -60,6 +61,7 @@ public static class ModifierRegistry
         handlers.StickModifiers.SetFreeBlade(false);
         handlers.StickModifiers.SetHighSticking(false);
         handlers.PuckBlockInput.SetModifierEnabled(false);
+        handlers.HandednessSwapInput.SetDisabledByServer(false);
     }
 }
 
