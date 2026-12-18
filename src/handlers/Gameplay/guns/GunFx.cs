@@ -253,7 +253,11 @@ public sealed class GunFx
         EmitSparks(point, normal, player ? 3 : 8);
         EmitDust(point, normal, player ? 4 : 3, player ? new Color(0.55f, 0.15f, 0.12f, 0.8f) : new Color(0.8f, 0.82f, 0.85f, 0.7f));
 
-        if (surface != null) SpawnDecal(point, normal, surface, player ? 0.75f : 1f);
+        // Not on your own body: the first-person camera sits inside it, so a hole stuck there
+        // floats in front of your view.
+        bool onLocalPlayer = surface != null && surface.GetComponentInParent<PlayerBody>() is { } body
+                             && body.Player != null && body.Player.IsLocalPlayer;
+        if (surface != null && !onLocalPlayer) SpawnDecal(point, normal, surface, player ? 0.75f : 1f);
 
         if (audible)
             GunAudio.Play(GunAssets.Clip(ImpactSounds[Random.Range(0, ImpactSounds.Length)]), point, Random.Range(0.9f, 1.1f), 0.35f, 25f);
