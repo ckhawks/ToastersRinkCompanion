@@ -108,7 +108,7 @@ public static class SpawnPuckKeybind
             bool reloadClaimsPress = guns.GunMode.LocalArmed
                                      && Plugin.reloadAction != null
                                      && Plugin.reloadAction.WasPressedThisFrame();
-            if (InputManager.RespawnPuckAction.WasPerformedThisFrame() && !reloadClaimsPress)
+            if (InputManager.RespawnPuckAction.WasPerformedThisFrame() && !reloadClaimsPress && MessagingHandler.IsHockey)
             {
                 if (Time.time - lastPressTimeSpawnPuck > pressCooldown){
                     lastPressTimeSpawnPuck = Time.time;

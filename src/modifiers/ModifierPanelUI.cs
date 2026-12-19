@@ -209,15 +209,17 @@ public static class ModifierPanelUI
         _panel.Add(_contentArea);
 
         // Register built-in tabs
+        // Actions, Modifiers and Collectibles are hockey features; other modes don't have them.
+        bool hockey = MessagingHandler.IsHockey;
         RegisterTab("Home", HomeTab.BuildContent);
-        RegisterTab("Actions", TrainingTab.BuildContent);
-        RegisterTab("Modifiers", ModifierListTab.BuildContent);
+        if (hockey) RegisterTab("Actions", TrainingTab.BuildContent);
+        if (hockey) RegisterTab("Modifiers", ModifierListTab.BuildContent);
         RegisterTab("Players", PlayersTab.BuildContent);
         if (ModifierRegistry.IsAdmin)
             RegisterTab("Admin", AdminTab.BuildContent);
         RegisterTab("Servers", ServersTab.BuildContent);
         RegisterTab("Donors", DonorsTab.BuildContent);
-        RegisterTab("Collectibles", ToastersRinkCompanion.collectibles.CollectiblesTab.BuildContent);
+        if (hockey) RegisterTab("Collectibles", ToastersRinkCompanion.collectibles.CollectiblesTab.BuildContent);
         RegisterTab("Feedback", FeedbackTab.BuildContent);
         RegisterTab("Settings", SettingsTab.BuildContent);
 

@@ -53,6 +53,7 @@ public static class PositionSelectButtons
             }
 
             if (!MessagingHandler.connectedToToastersRink) return;
+            if (!MessagingHandler.IsHockey) return;
             if (!IsMMOActive()) return;
 
             // Inject after a short delay to let the game finish building its UI

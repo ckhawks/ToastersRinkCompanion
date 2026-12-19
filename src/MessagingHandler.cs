@@ -22,6 +22,12 @@ public static class MessagingHandler
     public static bool connectedToToastersRink = false;
     public static string serverVersion = "";
     public static string serverFlavor = "";
+
+    /// <summary>The server's game-mode module ("hockey", "arena"). Empty before the greeting.</summary>
+    public static string module = "";
+
+    /// <summary>Hockey, or a server too old to say which module it runs.</summary>
+    public static bool IsHockey => string.IsNullOrEmpty(module) || module == "hockey";
     public static bool serverCompTweaksEnabled = false;
     public static bool serverIsNoob = false;
 
@@ -74,6 +80,7 @@ public static class MessagingHandler
         _handlersRegistered = false;
         connectedToToastersRink = false;
         serverFlavor = "";
+        module = "";
         serverCompTweaksEnabled = false;
         serverIsNoob = false;
 
@@ -204,6 +211,11 @@ public static class MessagingHandler
                 AIGoalieFilter.RemoveExistingAIGoalies();
                 serverVersion = greetingsPayload.toastersRinkSuiteVersion ?? "";
                 serverFlavor = greetingsPayload.serverFlavor ?? "";
+
+                // The F3 panel's tabs depend on the module; rebuild it on next open if it changed.
+                string newModule = greetingsPayload.module ?? "";
+                if (newModule != module) ToastersRinkCompanion.modifiers.ModifierPanelUI.Destroy();
+                module = newModule;
                 serverCompTweaksEnabled = greetingsPayload.compTweaksEnabled;
                 serverIsNoob = greetingsPayload.noobServer;
 
@@ -268,6 +280,7 @@ public static class MessagingHandler
         public string companionTargetVersion;
         public string toastersRinkSuiteVersion;
         public string serverFlavor;
+        public string module;
         public bool compTweaksEnabled;
         public bool noobServer;
     }
