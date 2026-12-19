@@ -307,6 +307,9 @@ public static class GunMode
             GunAudio.PlayUi(GunAudio.KillChime, 0.5f);
         }
 
+        if (localName != null && payload.victim == localName)
+            GunHud.SetKiller(payload.killer == localName ? null : payload.killer, payload.killerRed, gun?.name);
+
         GunKillfeed.Add(payload.killer, payload.killerRed, payload.victim, payload.victimRed, Silhouette(gun),
             gun?.name ?? payload.gun, localName);
     }

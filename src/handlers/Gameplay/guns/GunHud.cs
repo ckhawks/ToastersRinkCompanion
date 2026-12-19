@@ -83,6 +83,9 @@ public static class GunHud
     private static float _protectedUntil;
     private static float _healthFraction = 1f;
 
+    /// <summary>"Killed by" line for the death notice, set by the kill that killed you.</summary>
+    private static string _killedBy;
+
     private static float _reloadStart;
     private static float _reloadEnd;
 
@@ -413,6 +416,20 @@ public static class GunHud
         _respawnAt = Time.time + respawnIn;
     }
 
+    /// <summary>Who killed you and with what; a null killer means you killed yourself.</summary>
+    public static void SetKiller(string killer, bool killerRed, string gunName)
+    {
+        if (killer == null)
+        {
+            _killedBy = "You died";
+            return;
+        }
+
+        string colour = killerRed ? "#FF5A50" : "#55A0FF";
+        string with = string.IsNullOrEmpty(gunName) ? "" : $" <size=16>with the {gunName}</size>";
+        _killedBy = $"Killed by <color={colour}><b>{killer}</b></color>{with}";
+    }
+
     /// <summary>Seconds of spawn protection you have left; shown under the crosshair while it lasts.</summary>
     public static void SetProtected(float seconds)
     {
@@ -562,7 +579,7 @@ public static class GunHud
         {
             _deathNotice.style.display = DisplayStyle.Flex;
             _deathNotice.style.color = new Color(1f, 0.85f, 0.8f);
-            _deathNotice.text = $"You were shot\nRespawning in {Mathf.Max(0f, _respawnAt - now):F1}";
+            _deathNotice.text = $"{_killedBy ?? "You were shot"}\nRespawning in {Mathf.Max(0f, _respawnAt - now):F1}";
         }
         else if (now < _protectedUntil)
         {
