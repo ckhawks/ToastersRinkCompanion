@@ -166,6 +166,11 @@ public static class ClientChat
                 string displayName = InputManager.GetKeyBindDisplayString(InputManager.RespawnPuckAction);
                 content = content.Replace("%spawnPuckKeybind%", displayName);
             }
+            if (content.Contains("%positionSelectKeybind%"))
+            {
+                string displayName = InputManager.GetKeyBindDisplayString(InputManager.PositionSelectAction);
+                content = content.Replace("%positionSelectKeybind%", displayName);
+            }
             if (content.Contains("%pissKeybind%"))
             {
                 string displayName = GetKeyDisplayName(Plugin.modSettings.pissKeybind);
