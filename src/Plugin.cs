@@ -27,6 +27,7 @@ public class Plugin : IPuckPlugin
     public static InputAction handednessSwapAction;
     public static InputAction fireAction;
     public static InputAction reloadAction;
+    public static InputAction gunMenuAction;
     public static ModSettings modSettings;
 
     public bool OnEnable()
@@ -93,6 +94,7 @@ public class Plugin : IPuckPlugin
                 RecreateAction(ref handednessSwapAction, modSettings.handednessSwapKeybind);
                 RecreateAction(ref fireAction,      modSettings.fireKeybind);
                 RecreateAction(ref reloadAction,    modSettings.reloadKeybind);
+                RecreateAction(ref gunMenuAction,   modSettings.gunMenuKeybind);
 
                 // Forge: piece prefabs, the grab, the fly camera and the editor. Inert until
                 // a server running TRS greets this client.
@@ -142,6 +144,7 @@ public class Plugin : IPuckPlugin
             DisposeAction(ref handednessSwapAction);
             DisposeAction(ref fireAction);
             DisposeAction(ref reloadAction);
+            DisposeAction(ref gunMenuAction);
 
             Plugin.Log($"Disabled! Goodbye!");
             return true;

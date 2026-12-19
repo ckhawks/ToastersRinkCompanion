@@ -157,6 +157,13 @@ public static class SettingsTab
             Plugin.RecreateAction(ref Plugin.reloadAction, val);
         });
 
+        BuildKeybindRow(scrollView, "Weapon Menu (Gun Mode)", settings.gunMenuKeybind, val =>
+        {
+            settings.gunMenuKeybind = val;
+            settings.Save();
+            Plugin.RecreateAction(ref Plugin.gunMenuAction, val);
+        });
+
         BuildColorRow(scrollView, "Puck Block Color", settings.puckBlockColor, val =>
         {
             settings.puckBlockColor = val;

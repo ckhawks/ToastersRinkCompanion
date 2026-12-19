@@ -22,7 +22,9 @@ public static class SpawnPuckKeybind
         [HarmonyPrefix]
         public static bool Prefix()
         {
-            return !ModifierPanelUI.ShouldBlockPauseAction() && !MatchEndPanel.ShouldBlockPauseAction();
+            return !ModifierPanelUI.ShouldBlockPauseAction()
+                   && !MatchEndPanel.ShouldBlockPauseAction()
+                   && !guns.GunMenu.ShouldBlockPauseAction();
         }
     }
 

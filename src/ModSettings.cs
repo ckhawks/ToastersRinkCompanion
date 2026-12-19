@@ -24,6 +24,8 @@ public class ModSettings
     // Gun mode reload. R is also the game's Respawn Puck, which spawns a puck here; while
     // you hold a gun, a press of this bind reloads and does not also spawn a puck.
     public string reloadKeybind { get; set; } = "<keyboard>/r";
+    // Opens the gun mode weapon menu. B is the puck block bind, so G.
+    public string gunMenuKeybind { get; set; } = "<keyboard>/g";
 
     // Drives both the outline on blocking players and your own shield, so the two
     // always read as the same ability. Yellow by default.
@@ -118,6 +120,7 @@ public class ModSettings
         handednessSwapKeybind = MigrateKeyValue(handednessSwapKeybind);
         fireKeybind = MigrateKeyValue(fireKeybind);
         reloadKeybind = MigrateKeyValue(reloadKeybind);
+        gunMenuKeybind = MigrateKeyValue(gunMenuKeybind);
     }
 
     private static string MigrateKeyValue(string value)

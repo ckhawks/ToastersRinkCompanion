@@ -30,6 +30,7 @@ namespace ToastersRinkCompanion.handlers.guns;
 public static class GunMode
 {
     public const string InputMessageType = "gun_input";
+    public const string SelectMessageType = "gun_select";
     public const string StateMessageType = "gun_state";
     public const string ShotsMessageType = "gun_shots";
     public const string HealthMessageType = "gun_health";
@@ -133,6 +134,12 @@ public static class GunMode
         public float aimKick;
         public float soundPitch;
         public float range;
+
+        /// <summary>Damage per pellet; a shotgun fires several.</summary>
+        public float damage;
+        public int pellets;
+        public float fireInterval;
+        public bool automatic;
         public float spread;
         public string sound;
         public string actionSound;
@@ -162,6 +169,9 @@ public static class GunMode
         public int hp;
         public bool dead;
         public float respawnIn;
+
+        /// <summary>Seconds of spawn protection left.</summary>
+        public float prot;
     }
 
     [Serializable]
@@ -192,6 +202,7 @@ public static class GunMode
     public class GunStatePayload
     {
         public bool enabled;
+        public bool swapOnRespawn;
         public string defaultGun;
         public GunPayload[] guns;
         public HeldPayload[] held;
@@ -303,23 +314,27 @@ public static class GunMode
     private static readonly Dictionary<string, Texture2D> _silhouettes = new();
 
     /// <summary>Killfeed icon for a gun, rasterized from its model the first time it is asked for.</summary>
-    private static Texture2D Silhouette(GunPayload gun)
+    private static Texture2D Silhouette(GunPayload gun) => Silhouette(gun, 96, 28);
+
+    /// <summary>A gun's silhouette at any size, cached per model and size.</summary>
+    public static Texture2D Silhouette(GunPayload gun, int width, int height)
     {
         if (gun?.model == null) return null;
-        if (_silhouettes.TryGetValue(gun.model, out var cached)) return cached;
+        string key = $"{gun.model}@{width}x{height}";
+        if (_silhouettes.TryGetValue(key, out var cached)) return cached;
 
         Texture2D texture = null;
         try
         {
             var entry = LoadModel(gun);
-            if (entry != null) texture = GunSilhouette.Build(entry.Prototype, entry.Flipped, 96, 28);
+            if (entry != null) texture = GunSilhouette.Build(entry.Prototype, entry.Flipped, width, height);
         }
         catch (Exception e)
         {
             Plugin.LogError($"GunMode silhouette for {gun.model} failed: {e.Message}");
         }
 
-        _silhouettes[gun.model] = texture;
+        _silhouettes[key] = texture;
         return texture;
     }
 
@@ -328,13 +343,62 @@ public static class GunMode
         if (!FeatureEnabled || payload.players == null || NetworkManager.Singleton == null) return;
 
         ulong localId = NetworkManager.Singleton.LocalClientId;
+        float now = Time.time;
         foreach (var entry in payload.players)
         {
-            if (entry == null || entry.c != localId) continue;
+            if (entry == null) continue;
+
+            if (entry.prot > 0f) _protectedUntil[entry.c] = now + entry.prot;
+            else _protectedUntil.Remove(entry.c);
+
+            if (entry.c != localId) continue;
 
             GunHud.SetHealth(entry.hp, payload.max, entry.dead, entry.respawnIn);
-            return;
+            GunHud.SetProtected(entry.prot);
         }
+    }
+
+    /// <summary>When each skater's spawn protection runs out, as the server last reported.</summary>
+    private static readonly Dictionary<ulong, float> _protectedUntil = new();
+
+    /// <summary>Seconds of spawn protection this skater has left, 0 when none.</summary>
+    public static float ProtectionLeft(ulong clientId)
+    {
+        return _protectedUntil.TryGetValue(clientId, out float until) ? Mathf.Max(0f, until - Time.time) : 0f;
+    }
+
+    // ------------------------------------------------------------------ weapon menu
+
+    /// <summary>Every gun the server offers, in its order.</summary>
+    public static IEnumerable<GunPayload> Guns => _guns.Values;
+
+    /// <summary>Whether a pick made mid-fight waits for the next respawn.</summary>
+    public static bool SwapOnRespawn { get; private set; }
+
+    /// <summary>The gun you hold, or null.</summary>
+    public static string LocalHeldId => _held.TryGetValue(LocalClientId, out var id) ? id : null;
+
+    /// <summary>Asks the server for a gun. It draws it now or on your next respawn.</summary>
+    public static void RequestGun(string gunId)
+    {
+        try
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsConnectedClient) return;
+
+            JsonMessageRouter.SendMessage(SelectMessageType, NetworkManager.ServerClientId,
+                new GunSelectPayload { gun = gunId });
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"GunMode select send failed: {e.Message}");
+        }
+    }
+
+    [Serializable]
+    public class GunSelectPayload
+    {
+        public string gun;
     }
 
     /// <summary>Drops all gun state and puts every stick back. Called on disconnect.</summary>
@@ -347,6 +411,8 @@ public static class GunMode
         _ammoGunId = null;
         _guns.Clear();
         _held.Clear();
+        _protectedUntil.Clear();
+        SwapOnRespawn = false;
 
         if (_runnerObject != null) Object.Destroy(_runnerObject);
         _runnerObject = null;
@@ -354,6 +420,8 @@ public static class GunMode
         GunAudio.Teardown();
         GunHud.Hide();
         GunKillfeed.Hide();
+        GunMenu.Hide();
+        SpawnShields.Clear();
         StickModifiers.Reapply();
     }
 
@@ -372,6 +440,7 @@ public static class GunMode
                 if (held?.g != null) _held[held.c] = held.g;
 
         _defaultGun = payload.defaultGun;
+        SwapOnRespawn = payload.swapOnRespawn;
 
         // Shot sound sets are a few MB of WAVs each; read them now rather than on the first shot.
         if (FeatureEnabled)
@@ -388,6 +457,8 @@ public static class GunMode
             // The runner restores the sticks in OnDestroy.
             Object.Destroy(_runnerObject);
             _runnerObject = null;
+            GunMenu.Hide();
+            SpawnShields.Clear();
         }
 
         if (!LocalArmed)
@@ -930,6 +1001,8 @@ public static class GunMode
             _fx.Tick(Time.deltaTime);
             GunHud.Tick();
             GunKillfeed.Tick();
+            GunMenu.Tick();
+            SpawnShields.Tick(localId, UnlitShader);
         }
 
         private void HideStick(Stick stick)

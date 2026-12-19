@@ -80,6 +80,7 @@ public static class GunHud
 
     private static float _respawnAt;
     private static bool _dead;
+    private static float _protectedUntil;
     private static float _healthFraction = 1f;
 
     private static float _reloadStart;
@@ -388,6 +389,7 @@ public static class GunHud
         _hurts.Clear();
 
         _dead = false;
+        _protectedUntil = 0f;
         _healthFraction = 1f;
         _hurtFlash = 0f;
         _reloadEnd = 0f;
@@ -409,6 +411,12 @@ public static class GunHud
         _healthFraction = dead ? 1f : fraction;
         _dead = dead;
         _respawnAt = Time.time + respawnIn;
+    }
+
+    /// <summary>Seconds of spawn protection you have left; shown under the crosshair while it lasts.</summary>
+    public static void SetProtected(float seconds)
+    {
+        _protectedUntil = seconds > 0f ? Time.time + seconds : 0f;
     }
 
     /// <summary>
@@ -553,7 +561,14 @@ public static class GunHud
         if (_dead)
         {
             _deathNotice.style.display = DisplayStyle.Flex;
+            _deathNotice.style.color = new Color(1f, 0.85f, 0.8f);
             _deathNotice.text = $"You were shot\nRespawning in {Mathf.Max(0f, _respawnAt - now):F1}";
+        }
+        else if (now < _protectedUntil)
+        {
+            _deathNotice.style.display = DisplayStyle.Flex;
+            _deathNotice.style.color = SpawnShields.HudColor;
+            _deathNotice.text = $"Spawn Protection {_protectedUntil - now:F1}";
         }
         else
         {
