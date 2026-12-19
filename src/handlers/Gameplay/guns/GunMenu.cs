@@ -39,6 +39,12 @@ public static class GunMenu
         return _visible || _hideFrame == Time.frameCount;
     }
 
+    /// <summary>Starts drawing a gun's menu silhouette ahead of time.</summary>
+    public static void Warm(GunMode.GunPayload gun)
+    {
+        GunMode.SilhouetteAsync(gun, SilhouetteWidth, SilhouetteHeight, _ => { });
+    }
+
     /// <summary>Called every frame by the gun runner while gun mode is on.</summary>
     public static void Tick()
     {
@@ -283,16 +289,17 @@ public static class GunMenu
         art.style.justifyContent = Justify.Center;
         card.Add(art);
 
-        var icon = GunMode.Silhouette(gun, SilhouetteWidth, SilhouetteHeight);
-        if (icon != null)
+        // Filled in when the silhouette is ready; usually it already is.
+        var image = new Image { scaleMode = ScaleMode.ScaleToFit };
+        image.style.width = Length.Percent(100f);
+        image.style.height = Length.Percent(100f);
+        image.tintColor = equipped ? new Color(0.85f, 1f, 0.88f) : new Color(0.95f, 0.95f, 0.95f);
+        image.pickingMode = PickingMode.Ignore;
+        art.Add(image);
+        GunMode.SilhouetteAsync(gun, SilhouetteWidth, SilhouetteHeight, icon =>
         {
-            var image = new Image { image = icon, scaleMode = ScaleMode.ScaleToFit };
-            image.style.width = Length.Percent(100f);
-            image.style.height = Length.Percent(100f);
-            image.tintColor = equipped ? new Color(0.85f, 1f, 0.88f) : new Color(0.95f, 0.95f, 0.95f);
-            image.pickingMode = PickingMode.Ignore;
-            art.Add(image);
-        }
+            if (icon != null) image.image = icon;
+        });
 
         var s = StatsOf(gun);
         card.Add(StatRow("Damage", s.Damage, maxima.Damage,

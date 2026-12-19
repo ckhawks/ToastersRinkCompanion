@@ -316,6 +316,115 @@ public static class GunMode
     /// <summary>Killfeed icon for a gun, rasterized from its model the first time it is asked for.</summary>
     private static Texture2D Silhouette(GunPayload gun) => Silhouette(gun, 96, 28);
 
+    private class SilhouetteJob
+    {
+        public GunPayload Gun;
+        public int Width;
+        public int Height;
+        public string Key;
+        public System.Threading.Tasks.Task<GunSilhouette.Raster> Task;
+        public readonly List<Action<Texture2D>> Callbacks = new();
+    }
+
+    private static readonly Dictionary<string, SilhouetteJob> _silhouetteJobs = new();
+    private static readonly List<SilhouetteJob> _silhouetteDone = new();
+
+    /// <summary>
+    /// A gun's silhouette without stalling a frame: a cached one comes back at once; otherwise
+    /// the model loads on a later frame (one per frame), the drawing runs on a worker thread, and
+    /// onReady gets the texture when it's done. Null if it failed.
+    /// </summary>
+    public static void SilhouetteAsync(GunPayload gun, int width, int height, Action<Texture2D> onReady)
+    {
+        if (gun?.model == null)
+        {
+            onReady(null);
+            return;
+        }
+
+        string key = $"{gun.model}@{width}x{height}";
+        if (_silhouettes.TryGetValue(key, out var cached))
+        {
+            onReady(cached);
+            return;
+        }
+
+        if (!_silhouetteJobs.TryGetValue(key, out var job))
+        {
+            job = new SilhouetteJob
+            {
+                Gun = gun,
+                Width = width,
+                Height = height,
+                Key = key,
+            };
+            _silhouetteJobs[key] = job;
+        }
+
+        job.Callbacks.Add(onReady);
+    }
+
+    /// <summary>Moves silhouette jobs along. Called every frame by the gun runner.</summary>
+    private static void PumpSilhouettes()
+    {
+        if (_silhouetteJobs.Count == 0) return;
+
+        bool startedOne = false;
+        _silhouetteDone.Clear();
+
+        foreach (var job in _silhouetteJobs.Values)
+        {
+            if (job.Task == null)
+            {
+                // Loading a model builds GameObjects, so it stays on this thread: one a frame.
+                if (startedOne) continue;
+                startedOne = true;
+
+                try
+                {
+                    var entry = LoadModel(job.Gun);
+                    if (entry == null)
+                    {
+                        _silhouetteDone.Add(job);
+                        continue;
+                    }
+
+                    var shape = GunSilhouette.Prepare(entry.Prototype, entry.Flipped);
+                    int w = job.Width;
+                    int h = job.Height;
+                    job.Task = System.Threading.Tasks.Task.Run(() => GunSilhouette.Rasterize(shape, w, h));
+                }
+                catch (Exception e)
+                {
+                    Plugin.LogError($"GunMode silhouette for {job.Gun.model} failed: {e.Message}");
+                    _silhouetteDone.Add(job);
+                }
+
+                continue;
+            }
+
+            if (job.Task.IsCompleted) _silhouetteDone.Add(job);
+        }
+
+        foreach (var job in _silhouetteDone)
+        {
+            _silhouetteJobs.Remove(job.Key);
+
+            Texture2D texture = null;
+            if (job.Task != null && job.Task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion)
+                texture = GunSilhouette.ToTexture(job.Task.Result);
+            else if (job.Task?.Exception != null)
+                Plugin.LogError($"GunMode silhouette for {job.Gun.model} failed: {job.Task.Exception.GetBaseException().Message}");
+
+            _silhouettes[job.Key] = texture;
+            foreach (var callback in job.Callbacks)
+            {
+                try { callback(texture); }
+                catch (Exception e) { Plugin.LogError($"GunMode silhouette callback failed: {e.Message}"); }
+            }
+        }
+    }
+
     /// <summary>A gun's silhouette at any size, cached per model and size.</summary>
     public static Texture2D Silhouette(GunPayload gun, int width, int height)
     {
@@ -412,6 +521,7 @@ public static class GunMode
         _guns.Clear();
         _held.Clear();
         _protectedUntil.Clear();
+        _silhouetteJobs.Clear();
         SwapOnRespawn = false;
 
         if (_runnerObject != null) Object.Destroy(_runnerObject);
@@ -443,8 +553,13 @@ public static class GunMode
         SwapOnRespawn = payload.swapOnRespawn;
 
         // Shot sound sets are a few MB of WAVs each; read them now rather than on the first shot.
+        // The weapon menu's silhouettes start drawing now too, a model a frame.
         if (FeatureEnabled)
-            foreach (var gun in _guns.Values) GunAssets.Set(gun.soundSet);
+            foreach (var gun in _guns.Values)
+            {
+                GunAssets.Set(gun.soundSet);
+                GunMenu.Warm(gun);
+            }
 
         if (FeatureEnabled && _runnerObject == null)
         {
@@ -1080,6 +1195,7 @@ public static class GunMode
             GunHud.Tick();
             GunKillfeed.Tick();
             GunMenu.Tick();
+            PumpSilhouettes();
             SpawnShields.Tick(localId, UnlitShader);
         }
 

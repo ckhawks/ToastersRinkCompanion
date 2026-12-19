@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ToastersRinkCompanion.handlers.guns;
@@ -21,31 +22,66 @@ public static class GunSilhouette
     /// <param name="maxWidth">Output width in pixels; height follows the gun's proportions.</param>
     public static Texture2D Build(GameObject prototype, bool flipped, int maxWidth, int maxHeight)
     {
+        return ToTexture(Rasterize(Prepare(prototype, flipped), maxWidth, maxHeight));
+    }
+
+    /// <summary>The model's triangles, projected side-on. Reads meshes, so main thread only.</summary>
+    public class Shape
+    {
+        public readonly List<Vector2[]> Points = new();
+        public readonly List<int[]> Triangles = new();
+    }
+
+    /// <summary>A rasterized silhouette, before it becomes a texture.</summary>
+    public class Raster
+    {
+        public int Width;
+        public int Height;
+        public Color32[] Pixels;
+    }
+
+    public static Shape Prepare(GameObject prototype, bool flipped)
+    {
+        var shape = new Shape();
         var filters = prototype.GetComponentsInChildren<MeshFilter>(true);
 
-        // Split-off parts (the magazine) sit under their own child transform; bring every
-        // vertex into the root's space.
-        var toRoot = new Matrix4x4[filters.Length];
-        for (int i = 0; i < filters.Length; i++)
-            toRoot[i] = prototype.transform.worldToLocalMatrix * filters[i].transform.localToWorldMatrix;
+        foreach (var filter in filters)
+        {
+            var mesh = filter.sharedMesh;
+            if (mesh == null) continue;
 
-        // Bounds of the projected (z, y) points.
+            // Split-off parts (the magazine) sit under their own child transform; bring every
+            // vertex into the root's space.
+            var toRoot = prototype.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+            var vertices = mesh.vertices;
+            var points = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var p = toRoot.MultiplyPoint3x4(vertices[i]);
+                points[i] = new Vector2(flipped ? -p.z : p.z, p.y);
+            }
+
+            shape.Points.Add(points);
+            shape.Triangles.Add(mesh.triangles);
+        }
+
+        return shape;
+    }
+
+    /// <summary>Draws the shape into pixels. Pure arithmetic, safe on a worker thread.</summary>
+    public static Raster Rasterize(Shape shape, int maxWidth, int maxHeight)
+    {
         float minU = float.MaxValue;
         float maxU = float.MinValue;
         float minV = float.MaxValue;
         float maxV = float.MinValue;
 
-        for (int f = 0; f < filters.Length; f++)
+        foreach (var points in shape.Points)
         {
-            var mesh = filters[f].sharedMesh;
-            if (mesh == null) continue;
-
-            foreach (var raw in mesh.vertices)
+            foreach (var p in points)
             {
-                var p = toRoot[f].MultiplyPoint3x4(raw);
-                float u = flipped ? -p.z : p.z;
-                minU = Mathf.Min(minU, u);
-                maxU = Mathf.Max(maxU, u);
+                minU = Mathf.Min(minU, p.x);
+                maxU = Mathf.Max(maxU, p.x);
                 minV = Mathf.Min(minV, p.y);
                 maxV = Mathf.Max(maxV, p.y);
             }
@@ -53,11 +89,10 @@ public static class GunSilhouette
 
         float spanU = Mathf.Max(0.0001f, maxU - minU);
         float spanV = Mathf.Max(0.0001f, maxV - minV);
-
         float scale = Mathf.Min((maxWidth - Padding * 2) / spanU, (maxHeight - Padding * 2) / spanV);
+
         int width = Mathf.Max(4, Mathf.CeilToInt(spanU * scale) + Padding * 2);
         int height = Mathf.Max(4, Mathf.CeilToInt(spanV * scale) + Padding * 2);
-
         int bigWidth = width * Supersample;
         int bigHeight = height * Supersample;
         float bigScale = scale * Supersample;
@@ -65,29 +100,20 @@ public static class GunSilhouette
 
         var coverage = new bool[bigWidth * bigHeight];
 
-        for (int f = 0; f < filters.Length; f++)
+        for (int m = 0; m < shape.Points.Count; m++)
         {
-            var mesh = filters[f].sharedMesh;
-            if (mesh == null) continue;
+            var source = shape.Points[m];
+            var points = new Vector2[source.Length];
+            for (int i = 0; i < source.Length; i++)
+                points[i] = new Vector2((source[i].x - minU) * bigScale + offset, (source[i].y - minV) * bigScale + offset);
 
-            var vertices = mesh.vertices;
-            for (int i = 0; i < vertices.Length; i++) vertices[i] = toRoot[f].MultiplyPoint3x4(vertices[i]);
-
-            var points = new Vector2[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                float u = flipped ? -vertices[i].z : vertices[i].z;
-                points[i] = new Vector2((u - minU) * bigScale + offset, (vertices[i].y - minV) * bigScale + offset);
-            }
-
-            var triangles = mesh.triangles;
+            var triangles = shape.Triangles[m];
             for (int t = 0; t + 2 < triangles.Length; t += 3)
                 Fill(coverage, bigWidth, bigHeight, points[triangles[t]], points[triangles[t + 1]], points[triangles[t + 2]]);
         }
 
         var pixels = new Color32[width * height];
         int samples = Supersample * Supersample;
-
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
         {
@@ -99,10 +125,21 @@ public static class GunSilhouette
             pixels[y * width + x] = new Color32(255, 255, 255, (byte)(covered * 255 / samples));
         }
 
-        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        return new Raster
+        {
+            Width = width,
+            Height = height,
+            Pixels = pixels,
+        };
+    }
+
+    /// <summary>Uploads the pixels. Main thread only.</summary>
+    public static Texture2D ToTexture(Raster image)
+    {
+        var texture = new Texture2D(image.Width, image.Height, TextureFormat.RGBA32, false);
         texture.wrapMode = TextureWrapMode.Clamp;
         texture.filterMode = FilterMode.Bilinear;
-        texture.SetPixels32(pixels);
+        texture.SetPixels32(image.Pixels);
         texture.Apply(false, true);
         return texture;
     }
