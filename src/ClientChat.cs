@@ -186,6 +186,11 @@ public static class ClientChat
                 string displayName = GetKeyDisplayName(Plugin.modSettings.reloadKeybind);
                 content = content.Replace("%reloadKeybind%", displayName);
             }
+            if (content.Contains("%gunMenuKeybind%"))
+            {
+                string displayName = GetKeyDisplayName(Plugin.modSettings.gunMenuKeybind);
+                content = content.Replace("%gunMenuKeybind%", displayName);
+            }
             return content;
         }
 
