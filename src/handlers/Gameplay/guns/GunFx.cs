@@ -249,7 +249,8 @@ public sealed class GunFx
             point = hit.point;
         }
 
-        bool player = kind == 3;
+        // 4 is a player the shot couldn't hurt (teammate, spawn protected): same impact, no hit marker.
+        bool player = kind == 3 || kind == 4;
         EmitSparks(point, normal, player ? 3 : 8);
         EmitDust(point, normal, player ? 4 : 3, player ? new Color(0.55f, 0.15f, 0.12f, 0.8f) : new Color(0.8f, 0.82f, 0.85f, 0.7f));
 
