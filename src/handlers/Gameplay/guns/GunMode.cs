@@ -931,6 +931,9 @@ public static class GunMode
         private const float SwayAccelGain = 0.7f;
         private const float SwayMaxAccel = 40f;
         private const float SwayMaxOffset = 0.07f;
+
+        /// <summary>Jumps and landings move the gun this much less than skating does.</summary>
+        private const float SwayVerticalScale = 0.3f;
         private const float SwayRollPerMetre = 160f;
         private const float SwayPitchPerMetre = 120f;
 
@@ -969,12 +972,25 @@ public static class GunMode
             // gun floats up), a hard stop on landing (it dips).
             acceleration = Vector3.ClampMagnitude(acceleration, SwayMaxAccel);
             Vector3 local = body.transform.InverseTransformDirection(acceleration);
+            local.y *= SwayVerticalScale;
 
             Vector3 force = -SwayStiffness * held.SwayOffset - SwayDamping * held.SwayVelocity
                             - SwayAccelGain * SwayStrength * local;
             held.SwayVelocity += force * dt;
             held.SwayOffset += held.SwayVelocity * dt;
-            held.SwayOffset = Vector3.ClampMagnitude(held.SwayOffset, SwayMaxOffset * SwayStrength);
+        }
+
+        /// <summary>
+        /// The offset as drawn: eases toward the limit instead of stopping dead at it, so a big
+        /// shove reads as the gun straining, not hitting a wall.
+        /// </summary>
+        private static Vector3 SoftLimit(Vector3 offset)
+        {
+            float max = SwayMaxOffset * SwayStrength;
+            float length = offset.magnitude;
+            if (length < 0.0001f || max <= 0f) return Vector3.zero;
+
+            return offset * (max * (float)Math.Tanh(length / max) / length);
         }
 
         /// <summary>
@@ -1260,7 +1276,7 @@ public static class GunMode
             {
                 TickSway(held, body, Time.deltaTime);
 
-                Vector3 sway = held.SwayOffset;
+                Vector3 sway = SoftLimit(held.SwayOffset);
                 float speed = new Vector3(held.BodyVelocity.x, 0f, held.BodyVelocity.z).magnitude;
                 sway.y += Mathf.Sin(Time.time * BobFrequency) * speed * BobPerSpeed * SwayStrength;
 
