@@ -85,6 +85,7 @@ public static class MessagingHandler
         serverIsNoob = false;
 
         PuckScale.currentPuckScale = 1;
+        ArenaAnnouncer.Hide();
         Balls.currentBallsEnabled = false;
         Cubes.currentCubesEnabled = false;
         Cones.ClearCones();
@@ -165,6 +166,7 @@ public static class MessagingHandler
             PissHUD.RegisterHandlers();
             HandednessSwapInput.RegisterHandlers();
             handlers.guns.GunMode.RegisterHandlers();
+            ArenaAnnouncer.RegisterHandlers();
 
             // Prop toggles
             Cones.RegisterHandlers();
