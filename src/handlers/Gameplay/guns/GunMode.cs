@@ -870,6 +870,13 @@ public static class GunMode
 
             /// <summary>The old magazine has fallen out during the current reload.</summary>
             public bool MagazineDropped;
+
+            // Sway: the gun's lag behind the body, in the body's frame (x right, y up, z forward).
+            public bool HasMotion;
+            public Vector3 LastBodyPosition;
+            public Vector3 BodyVelocity;
+            public Vector3 SwayOffset;
+            public Vector3 SwayVelocity;
         }
 
         /// <summary>A spent magazine falling to the ice and lying there for a while.</summary>
@@ -914,6 +921,61 @@ public static class GunMode
         private const float ReloadRoll = 35f;
 
         private const float KickRecovery = 9f;
+
+        // Sway: a spring that lets the gun lag the skater's acceleration, then settles. Visual
+        // only; shots and the crosshair follow the real aim ray, never the drawn gun.
+        // Turn SwayStrength down to soften all of it at once.
+        private const float SwayStrength = 1f;
+        private const float SwayStiffness = 120f;
+        private const float SwayDamping = 12f;
+        private const float SwayAccelGain = 0.7f;
+        private const float SwayMaxAccel = 40f;
+        private const float SwayMaxOffset = 0.07f;
+        private const float SwayRollPerMetre = 160f;
+        private const float SwayPitchPerMetre = 120f;
+
+        /// <summary>Bob height per m/s of speed, and how fast it cycles. Small: skating glides.</summary>
+        private const float BobPerSpeed = 0.0012f;
+        private const float BobFrequency = 9f;
+
+        /// <summary>
+        /// Moves the spring one frame from the body's motion. Acceleration pushes the gun the other
+        /// way: speeding up pulls it back, braking throws it forward, carving swings it outward,
+        /// and a jump lifts it until the landing dips it.
+        /// </summary>
+        private static void TickSway(Held held, PlayerBody body, float dt)
+        {
+            Vector3 position = body.transform.position;
+
+            // Respawns and the first frame teleport the body; start over instead of whipping.
+            if (!held.HasMotion || dt <= 0f || (position - held.LastBodyPosition).sqrMagnitude > 4f)
+            {
+                held.HasMotion = true;
+                held.LastBodyPosition = position;
+                held.BodyVelocity = Vector3.zero;
+                held.SwayOffset = Vector3.zero;
+                held.SwayVelocity = Vector3.zero;
+                return;
+            }
+
+            // Smoothed, since other skaters' positions arrive in network steps.
+            Vector3 rawVelocity = (position - held.LastBodyPosition) / dt;
+            Vector3 velocity = Vector3.Lerp(held.BodyVelocity, rawVelocity, 1f - Mathf.Exp(-dt * 20f));
+            Vector3 acceleration = (velocity - held.BodyVelocity) / dt;
+            held.LastBodyPosition = position;
+            held.BodyVelocity = velocity;
+
+            // Raw acceleration already carries the jump: up on take-off, gravity in the air (the
+            // gun floats up), a hard stop on landing (it dips).
+            acceleration = Vector3.ClampMagnitude(acceleration, SwayMaxAccel);
+            Vector3 local = body.transform.InverseTransformDirection(acceleration);
+
+            Vector3 force = -SwayStiffness * held.SwayOffset - SwayDamping * held.SwayVelocity
+                            - SwayAccelGain * SwayStrength * local;
+            held.SwayVelocity += force * dt;
+            held.SwayOffset += held.SwayVelocity * dt;
+            held.SwayOffset = Vector3.ClampMagnitude(held.SwayOffset, SwayMaxOffset * SwayStrength);
+        }
 
         /// <summary>
         /// Other players' guns are drawn this much bigger than your own. At true size they
@@ -1192,8 +1254,24 @@ public static class GunMode
                 position -= parent.up * (0.08f * dip);
             }
 
+            float swayPitch = 0f;
+            float swayRoll = 0f;
+            if (body != null)
+            {
+                TickSway(held, body, Time.deltaTime);
+
+                Vector3 sway = held.SwayOffset;
+                float speed = new Vector3(held.BodyVelocity.x, 0f, held.BodyVelocity.z).magnitude;
+                sway.y += Mathf.Sin(Time.time * BobFrequency) * speed * BobPerSpeed * SwayStrength;
+
+                position += body.transform.right * sway.x + body.transform.up * sway.y + body.transform.forward * sway.z;
+                swayPitch = -sway.y * SwayPitchPerMetre;
+                swayRoll = -sway.x * SwayRollPerMetre;
+            }
+
             Quaternion rotation = Quaternion.LookRotation(aim, parent.up)
-                                  * Quaternion.Euler(-held.Kick * 10f + ReloadPitch * dip, 0f, -ReloadRoll * dip);
+                                  * Quaternion.Euler(-held.Kick * 10f + ReloadPitch * dip + swayPitch, 0f,
+                                      -ReloadRoll * dip + swayRoll);
 
             held.Root.transform.SetPositionAndRotation(position, rotation);
             PoseMagazine(held);
