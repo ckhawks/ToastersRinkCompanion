@@ -17,6 +17,11 @@ namespace ToastersRinkCompanion.handlers;
 ///   hall's own sun and lamps light it, with a light distance haze. The level's board collider is off,
 ///   as on the server.
 /// An empty name puts everything back.
+///
+/// A map with a FEAT_KeepHangar marker (the festival world) sits inside the level's own hangar instead
+/// of replacing it: the hangar, its lights and the ambient light stay, only the hangar's end doors go
+/// (the map brings its own), and there is no hall lighting, fog or HUB label. Toaster DJ does the
+/// festival's night look on top.
 /// </summary>
 public static class HubMapDisplay
 {
@@ -101,13 +106,17 @@ public static class HubMapDisplay
         }
 
         _instance = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
+        bool keepHangar = _instance.GetComponentsInChildren<Transform>(true).Any(t => t.name == "FEAT_KeepHangar");
         PrepareColliders(_instance);
         FixMaterials(_instance);
-        HideLevel();
-        SetLighting();
-        SetFog();
+        HideLevel(keepHangar);
+        if (!keepHangar)
+        {
+            SetLighting();
+            SetFog();
+        }
         _shown = name;
-        HubHud.Apply(true);
+        HubHud.Apply(!keepHangar);
         Plugin.Log($"Hub map '{name}' shown; hid {_hiddenRenderers.Count} level renderers.");
     }
 
@@ -173,14 +182,21 @@ public static class HubMapDisplay
         }
     }
 
-    private static void HideLevel()
+    private static void HideLevel(bool keepHangar)
     {
         var level = GameObject.Find("Level Default");
         if (level != null)
         {
             foreach (Transform child in level.transform)
             {
-                if (HiddenLevelParts.Any(p => child.name.StartsWith(p, StringComparison.Ordinal)))
+                if (keepHangar && (child.name == "Hangar" || child.name.StartsWith("Lights", StringComparison.Ordinal)))
+                {
+                    // The map keeps the level's hangar and lights; only the hangar's end doors go.
+                    if (child.name == "Hangar")
+                        foreach (var part in child.GetComponentsInChildren<Transform>(true))
+                            if (part.name == "Doors") Hide(part.gameObject);
+                }
+                else if (HiddenLevelParts.Any(p => child.name.StartsWith(p, StringComparison.Ordinal)))
                 {
                     Hide(child.gameObject);
                 }
@@ -194,6 +210,7 @@ public static class HubMapDisplay
 
             foreach (var light in level.GetComponentsInChildren<Light>(true))
             {
+                if (keepHangar) break;
                 if (!light.enabled || light.bakingOutput.lightmapBakeType == LightmapBakeType.Baked) continue;
                 light.enabled = false;
                 _disabledLights.Add(light);
