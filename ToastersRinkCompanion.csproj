@@ -10,6 +10,8 @@
     <!-- Puck b1494+ loads a mod from the highest B<version> sub-folder <= the game version
          and only treats it as compatible when the number matches exactly. -->
     <GameBuildFolder>B1692</GameBuildFolder>
+    <!-- The vendored volumetric fog (src/vendor/volumetric) picks its Render Graph path from these; the game is Unity 6000.6. -->
+    <DefineConstants>$(DefineConstants);UNITY_2023_1_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_6000_3_OR_NEWER;UNITY_6000_4_OR_NEWER</DefineConstants>
   </PropertyGroup>
 
   <!--
@@ -23,7 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Libs Include="libs\*.dll" />
+    <!-- The volumetric fog is vendored (src/vendor/volumetric); its packaged DLL would shadow those types. -->
+    <Libs Include="libs\*.dll" Exclude="libs\com.cqf.urpvolumetricfog.runtime.dll" />
 
     <Reference Include="@(Libs)">
       <HintPath>%(Libs.FullPath)</HintPath>

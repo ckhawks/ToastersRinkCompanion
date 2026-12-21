@@ -41,6 +41,9 @@ public class ModSettings
     public int votePositionX { get; set; } = 50;   // 0-100%, 0=left edge, 100=right edge
     public int votePositionY { get; set; } = 85;   // 0-100%, 0=top edge, 100=bottom edge
     public List<string> favoriteModifiers { get; set; } = new();
+    // "ip:port" of servers that pack synced positions with the wide (hub) range. Learned
+    // automatically: the hub says so on join and Companion switches to match. See net/WideSyncClient.
+    public List<string> wideSyncServers { get; set; } = new();
     // When true, JsonMessageRouter logs every envelope sent and received plus
     // every handler registration. Useful for debugging protocol issues, but
     // very noisy because most messages fire multiple times per second.

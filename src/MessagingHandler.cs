@@ -96,6 +96,7 @@ public static class MessagingHandler
         Sign.DestroySign();
         MemeDisplay.Cleanup();
         TeamLogoDisplay.Cleanup();
+        HubMapDisplay.Clear();
         UpdatableChat.Clear();
         ChatFormatting.Clear();
         JuggleRallyTimer.Clear();
@@ -177,6 +178,7 @@ public static class MessagingHandler
             BigWalls.RegisterHandlers();
             CenterWall.RegisterHandlers();
             GoalRamps.RegisterHandlers();
+            HubMapDisplay.RegisterHandlers();
             Tarps.RegisterHandlers();
             DummyX2.RegisterHandlers();
             SpeedBumps.RegisterHandlers();
