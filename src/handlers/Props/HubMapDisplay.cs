@@ -22,6 +22,9 @@ namespace ToastersRinkCompanion.handlers;
 /// of replacing it: the hangar, its lights and the ambient light stay, only the hangar's end doors go
 /// (the map brings its own), and there is no hall lighting, fog or HUB label. Toaster DJ does the
 /// festival's night look on top.
+///
+/// A map with a FEAT_OwnLighting marker (the festival world, which rebuilds the hangar itself) has the
+/// level's hangar hidden as usual but likewise gets no hall lighting, fog or HUB label.
 /// </summary>
 public static class HubMapDisplay
 {
@@ -107,16 +110,19 @@ public static class HubMapDisplay
 
         _instance = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
         bool keepHangar = _instance.GetComponentsInChildren<Transform>(true).Any(t => t.name == "FEAT_KeepHangar");
+        // A map with its own lighting (the festival world: Toaster DJ does its night look) gets no hall
+        // lighting, fog or HUB label; the level's hangar is still hidden unless it is also kept.
+        bool ownLighting = keepHangar || _instance.GetComponentsInChildren<Transform>(true).Any(t => t.name == "FEAT_OwnLighting");
         PrepareColliders(_instance);
         FixMaterials(_instance);
         HideLevel(keepHangar);
-        if (!keepHangar)
+        if (!ownLighting)
         {
             SetLighting();
             SetFog();
         }
         _shown = name;
-        HubHud.Apply(!keepHangar);
+        HubHud.Apply(!ownLighting);
         Plugin.Log($"Hub map '{name}' shown; hid {_hiddenRenderers.Count} level renderers.");
     }
 
