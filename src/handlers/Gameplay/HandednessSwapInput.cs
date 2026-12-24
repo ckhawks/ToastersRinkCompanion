@@ -27,6 +27,15 @@ public static class HandednessSwapInput
         _disabledByServer = disabled;
     }
 
+    /// <summary>
+    /// Plugin disable: forgets the server state. The handedness the bind picked is the game's
+    /// own setting, changed the same way the settings menu does, so it is left as it is.
+    /// </summary>
+    public static void Teardown()
+    {
+        _disabledByServer = false;
+    }
+
     [Serializable]
     public class HandednessSyncPayload
     {

@@ -41,6 +41,37 @@ public static class StickModifiers
         ApplyToLocalPlayer();
     }
 
+    /// <summary>
+    /// Plugin disable: puts every PlayerInput back on the vanilla limits (the PlayerInput
+    /// field defaults) and pulls a free-blade angle back into the vanilla range. Run after
+    /// GunMode.Teardown, so no one still counts as armed.
+    /// </summary>
+    public static void Teardown()
+    {
+        freeBladeEnabled = false;
+        highStickingEnabled = false;
+
+        try
+        {
+            foreach (var player in PlayerRegistry.GetPlayers(true))
+            {
+                var input = player?.PlayerInput;
+                if (input == null) continue;
+
+                ApplyToPlayerInput(input);
+
+                if (!input.IsOwner) continue;
+                float buffer = Mathf.Clamp(bladeAngleBufferRef(input), minBladeRef(input), maxBladeRef(input));
+                bladeAngleBufferRef(input) = buffer;
+                input.BladeAngleInput.ClientValue = (sbyte)buffer;
+            }
+        }
+        catch (System.Exception e)
+        {
+            Plugin.LogError($"StickModifiers teardown failed: {e.Message}");
+        }
+    }
+
     private static void ApplyToLocalPlayer()
     {
         // Apply to ALL players' PlayerInputs (not just local) because
@@ -64,9 +95,11 @@ public static class StickModifiers
         // High Sticking
         Vector2 min = minStickAngleRef(input);
         Vector2 max = maxStickAngleRef(input);
-        // A drawn gun raises its holder's limits on the server too (Suite's HighSticking), and
-        // both sides must agree: the aim angle is compressed against these numbers.
-        bool raised = highStickingEnabled || guns.GunMode.IsArmed(input.OwnerClientId);
+        // A drawn gun or a held item raises its holder's limits on the server too (Suite's
+        // StickAimRange), and both sides must agree: the aim angle is compressed against these numbers.
+        bool raised = highStickingEnabled
+                      || guns.GunMode.IsArmed(input.OwnerClientId)
+                      || equipment.Equipment.HoldsItem(input.OwnerClientId);
         min.x = raised ? -80f : -25f;
         max.x = raised ? 80f : 80f;
         minStickAngleRef(input) = min;
