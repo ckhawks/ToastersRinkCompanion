@@ -38,7 +38,7 @@ SUITS = "cdhs"
 GLYPH = {"c": "\u2663", "d": "\u2666", "h": "\u2665", "s": "\u2660"}
 RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
 
-BACK = "toaster_dots"
+BACK = "europa"
 
 
 def bahn(size, style="Bold"):
@@ -420,11 +420,11 @@ def europa_icon(size, color=(255, 255, 255, 255)):
     return icon
 
 
-def europa_bg():
-    """branding/europa_bg.png turned on its side to fill the card's tall shape."""
+def europa_bg(zoom=1.0):
+    """branding/europa_bg.png turned on its side to fill the card's tall shape, zoomed in by zoom and cropped to the middle."""
     bg = Image.open(os.path.join(BRAND, "europa_bg.png")).convert("RGBA").rotate(90, expand=True)
     w, h = W * SS, H * SS
-    scale = max(w / bg.width, h / bg.height)
+    scale = max(w / bg.width, h / bg.height) * zoom
     bg = bg.resize((int(bg.width * scale) + 1, int(bg.height * scale) + 1), Image.LANCZOS)
     x0 = (bg.width - w) // 2
     y0 = (bg.height - h) // 2
@@ -444,10 +444,12 @@ def glow(icon, radius, color):
 def back_europa():
     """The grey halftone background on its side, the Europa mark in white in the middle."""
     img = canvas()
-    img.alpha_composite(europa_bg())
-    icon = europa_icon(S(104))
-    paste_center(img, glow(icon, S(8), (255, 255, 255, 120)), S(W / 2), S(H / 2))
-    paste_center(img, icon, S(W / 2), S(H / 2))
+    img.alpha_composite(europa_bg(1.6))
+    # A touch above the true centre: the ring's long sweep to the lower left makes dead centre look low.
+    icon = europa_icon(S(88))
+    cy = S(H / 2 - 6)
+    paste_center(img, glow(icon, S(8), (255, 255, 255, 120)), S(W / 2), cy)
+    paste_center(img, icon, S(W / 2), cy)
     back_frame(img, (255, 255, 255, 140), 8, 1.5)
     return finish(img)
 
