@@ -169,7 +169,6 @@ public static class TravelCountdown
                     _stage = Stage.ToBlack;
                     _elapsed = 0f;
                     _source = null;
-                    TravelSound.Whoosh();
                 }
                 else if (_progress <= 0f && !_inside)
                 {
