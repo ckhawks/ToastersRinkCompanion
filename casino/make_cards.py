@@ -219,7 +219,18 @@ def toaster_as_dots(width, color, cell, bg_lum=False):
 
 
 def back_frame(img, color, inset=8, width=2):
-    ImageDraw.Draw(img).rounded_rectangle((S(inset), S(inset), S(W - inset), S(H - inset)), S(R - 4), outline=color, width=S(width))
+    # Corners concentric with the card's own: the radius shrinks by the inset.
+    ImageDraw.Draw(img).rounded_rectangle((S(inset), S(inset), S(W - inset), S(H - inset)), S(max(R - inset, 2)), outline=color, width=S(width))
+
+
+def edge_glow(img, color, inset, width, blur):
+    """A soft glow: a rounded outline (concentric with the card) blurred out both ways."""
+    layer = Image.new("L", img.size, 0)
+    ImageDraw.Draw(layer).rounded_rectangle((S(inset), S(inset), S(W - inset), S(H - inset)), S(max(R - inset, 2)), outline=255, width=S(width))
+    layer = layer.filter(ImageFilter.GaussianBlur(S(blur)))
+    g = Image.new("RGBA", img.size, color)
+    g.putalpha(layer.point(lambda v: int(v * color[3] / 255)))
+    img.alpha_composite(g)
 
 
 def wordmark(img, text, color, y, flip=False, bg=None):
@@ -441,16 +452,37 @@ def glow(icon, radius, color):
     return g
 
 
-def back_europa():
-    """The grey halftone background on its side, the Europa mark in white in the middle."""
+def europa_base():
     img = canvas()
     img.alpha_composite(europa_bg(1.6))
-    # A touch above the true centre: the ring's long sweep to the lower left makes dead centre look low.
     icon = europa_icon(S(88))
-    cy = S(H / 2 - 6)
-    paste_center(img, glow(icon, S(8), (255, 255, 255, 120)), S(W / 2), cy)
-    paste_center(img, icon, S(W / 2), cy)
-    back_frame(img, (255, 255, 255, 140), 8, 1.5)
+    paste_center(img, glow(icon, S(8), (255, 255, 255, 120)), S(W / 2), S(H / 2))
+    paste_center(img, icon, S(W / 2), S(H / 2))
+    return img
+
+
+def back_europa():
+    """The grey halftone background on its side, the Europa mark in white in the middle; a hairline
+    frame with a soft glow just inside the card's edge."""
+    img = europa_base()
+    edge_glow(img, (255, 255, 255, 70), 0, 6, 7)
+    back_frame(img, (255, 255, 255, 150), 8, 1)
+    return finish(img)
+
+
+def back_europa_glow():
+    """No frame line: only light glowing in from the card's edge."""
+    img = europa_base()
+    edge_glow(img, (255, 255, 255, 110), 0, 10, 10)
+    return finish(img)
+
+
+def back_europa_lit():
+    """The frame line itself glowing, like a lit tube, over a faint edge glow."""
+    img = europa_base()
+    edge_glow(img, (255, 255, 255, 45), 0, 6, 8)
+    edge_glow(img, (255, 255, 255, 170), 9, 2, 3)
+    back_frame(img, (255, 255, 255, 230), 9, 1)
     return finish(img)
 
 
@@ -484,6 +516,8 @@ def back_europa_twin():
 
 BACKS = {
     "europa": back_europa,
+    "europa_glow": back_europa_glow,
+    "europa_lit": back_europa_lit,
     "europa_orange": back_europa_orange,
     "europa_twin": back_europa_twin,
     "logo_vignette": back_logo_vignette,
