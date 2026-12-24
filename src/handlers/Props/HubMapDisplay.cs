@@ -180,6 +180,7 @@ public static class HubMapDisplay
         HubToys.Attach(_instance);
         HubCasino.Attach(_instance);
         HubFishing.Attach(_instance);
+        KoiSwim.Attach(_instance);
         CursorRelock.Attach(_instance);
         MemePlacement.Set(FindChild("FEAT_meme"), FindChild("FEAT_meme_facing"));
         MemeDisplay.ApplyPlacement();
@@ -569,6 +570,7 @@ public static class HubMapDisplay
         HubCasino.Detach();
         HubWater.Detach();
         HubFishing.Detach();
+        KoiSwim.Detach();
         HubPrompts.Clear();
         HubTravel.ClearHubPortals();
         HubVolumetrics.Disable();

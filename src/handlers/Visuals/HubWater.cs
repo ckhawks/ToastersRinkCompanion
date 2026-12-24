@@ -16,6 +16,8 @@ public static class HubWater
 
     private static Texture2D _ripples;
     private static readonly List<Material> _materials = new();
+    /// <summary>Waterfall sheets ("Falls" in the material's name): their streak texture scrolls down.</summary>
+    private static readonly List<Material> _falls = new();
     private static WaterRunner _runner;
 
     public static void Attach(GameObject hall)
@@ -28,23 +30,29 @@ public static class HubWater
             foreach (var m in r.sharedMaterials)
             {
                 if (m == null || !seen.Add(m)) continue;
+                if (m.name.IndexOf("Falls", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _falls.Add(m);
+                    continue;
+                }
                 if (m.name.IndexOf("Water", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 Setup(m);
                 _materials.Add(m);
             }
         }
-        if (_materials.Count == 0) return;
+        if (_materials.Count == 0 && _falls.Count == 0) return;
         if (_runner == null)
         {
             _runner = new GameObject("HubWaterRunner").AddComponent<WaterRunner>();
             UnityEngine.Object.DontDestroyOnLoad(_runner.gameObject);
         }
-        Plugin.Log($"Hub water: {_materials.Count} materials.");
+        Plugin.Log($"Hub water: {_materials.Count} water materials, {_falls.Count} falls.");
     }
 
     public static void Detach()
     {
         _materials.Clear();
+        _falls.Clear();
         if (_runner != null) UnityEngine.Object.Destroy(_runner.gameObject);
         _runner = null;
     }
@@ -158,6 +166,14 @@ public static class HubWater
                 if (m == null) continue;
                 m.SetTextureOffset("_BaseMap", main);
                 m.SetTextureOffset("_DetailAlbedoMap", detail);
+            }
+            // The falls' streaks run down the sheet (its V).
+            var fall = new Vector2(0f, t * 0.9f);
+            foreach (var m in _falls)
+            {
+                if (m == null) continue;
+                m.SetTextureOffset("_BaseMap", fall);
+                m.mainTextureOffset = fall;
             }
         }
     }

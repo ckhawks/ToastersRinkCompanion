@@ -60,6 +60,8 @@ public class MapMotion : MonoBehaviour
                 continue;
             }
             if (!t.name.StartsWith(SwayPrefix, System.StringComparison.Ordinal)) continue;
+            // Koi swim instead (KoiSwim).
+            if (t.name.StartsWith(SwayPrefix + "Koi", System.StringComparison.Ordinal)) continue;
             var r = new System.Random(t.name.GetHashCode() ^ seed++);
             bool banner = t.name.StartsWith(SwayPrefix + "Banner", System.StringComparison.Ordinal);
             bool limb = t.name.StartsWith(SwayPrefix + "Limb", System.StringComparison.Ordinal);
