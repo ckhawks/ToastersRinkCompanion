@@ -583,8 +583,11 @@ public static class HubCasino
         if (poker) sub = s.bet > 0 ? $"bet {s.bet:N0}" : s.status ?? "";
         else if (s.hands != null && s.hands.Length > 0) sub = string.Join("  ", s.hands.Select(h => string.IsNullOrEmpty(h.result) ? $"bet {h.bet}" : h.result.ToUpperInvariant()));
         else sub = s.stack > 0 ? $"bet {s.stack}" : "";
+        tag.style.paddingLeft = 4;
+        tag.Add(Avatar(s.clientId, s.name, 20));
         var you = Text("You", 13, Gold);
         you.style.unityFontStyleAndWeight = FontStyle.Bold;
+        you.style.marginLeft = 6;
         tag.Add(you);
         if (!string.IsNullOrEmpty(sub)) tag.Add(Text("  " + sub, 13, Color.white));
         if (s.net != 0) tag.Add(Net(s.net));
@@ -611,6 +614,10 @@ public static class HubCasino
         tag.style.paddingRight = 10;
         bool turn = v.turn == index;
         UIHelpers.SetBorder(tag, turn ? 2 : 0, TurnColor);
+        tag.style.paddingLeft = 3;
+        var face = Avatar(s.clientId, s.name, 18);
+        face.style.marginRight = 6;
+        tag.Add(face);
         string who = s.name + (v.button == index ? "  D" : "");
         var n = Text(who, 12, turn ? TurnColor : Color.white);
         n.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -1048,6 +1055,57 @@ public static class HubCasino
         GlyphFont.ApplyStarFont(s);
         card.Add(s);
         return card;
+    }
+
+    private static readonly Color[] AvatarTints =
+    {
+        new(0.75f, 0.35f, 0.2f),
+        new(0.25f, 0.45f, 0.7f),
+        new(0.35f, 0.6f, 0.3f),
+        new(0.6f, 0.3f, 0.6f),
+        new(0.7f, 0.6f, 0.2f),
+    };
+
+    /// <summary>
+    /// A seat's face: the player's Steam avatar in a circle, or their initial on a colour (bots, and anyone whose
+    /// avatar Steam hasn't sent yet; the next update picks it up).
+    /// </summary>
+    private static VisualElement Avatar(ulong clientId, string name, float size)
+    {
+        var a = new VisualElement { pickingMode = PickingMode.Ignore };
+        a.style.width = size;
+        a.style.height = size;
+        a.style.alignItems = Align.Center;
+        a.style.justifyContent = Justify.Center;
+        Round(a, size / 2f);
+        UIHelpers.SetBorder(a, 1, new Color(1f, 1f, 1f, 0.5f));
+        Texture2D tex = null;
+        try
+        {
+            var player = clientId != 0 ? PlayerRegistry.GetPlayers().FirstOrDefault(p => p != null && p.OwnerClientId == clientId) : null;
+            string steamId = player != null ? player.SteamId : null;
+            if (!string.IsNullOrEmpty(steamId) && steamId != "0")
+            {
+                Steamworks.SteamFriends.RequestUserInformation(new Steamworks.CSteamID(ulong.Parse(steamId)), false);
+                tex = SteamIntegrationManager.GetAvatar(steamId, AvatarSize.Medium);
+            }
+        }
+        catch
+        {
+            // No Steam (or no such player): the initial instead.
+        }
+        if (tex != null)
+        {
+            a.style.backgroundImage = new StyleBackground(tex);
+            return a;
+        }
+        string initial = string.IsNullOrEmpty(name) ? "?" : name.StartsWith("Bot ", StringComparison.Ordinal) && name.Length > 4 ? name.Substring(4, 1) : name.Substring(0, 1);
+        a.style.backgroundColor = AvatarTints[Math.Abs((name ?? "").GetHashCode()) % AvatarTints.Length];
+        var l = Text(initial.ToUpperInvariant(), (int)(size * 0.55f), Color.white);
+        l.style.unityFontStyleAndWeight = FontStyle.Bold;
+        l.style.unityTextAlign = TextAnchor.MiddleCenter;
+        a.Add(l);
+        return a;
     }
 
     private static readonly HashSet<string> _seenCards = new();
