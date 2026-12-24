@@ -14,6 +14,14 @@ public static class AdminTab
     private static readonly Dictionary<string, float> _pendingConfirms = new();
     private const float ConfirmTimeout = 3f;
 
+    /// <summary>
+    /// Plugin disable: forgets pending two-click confirmations.
+    /// </summary>
+    public static void Teardown()
+    {
+        _pendingConfirms.Clear();
+    }
+
     public static void BuildContent(VisualElement parent)
     {
         var scrollView = new ScrollView(ScrollViewMode.Vertical);
@@ -45,6 +53,9 @@ public static class AdminTab
         // Send message
         BuildSection(content, "Server Message");
         BuildMessageRow(content);
+
+        BuildSection(content, "Poll");
+        BuildPollForm(content);
 
         // Player actions
         BuildSection(content, "Player Actions");
@@ -140,6 +151,88 @@ public static class AdminTab
         sendBtn.style.borderBottomLeftRadius = 0;
         sendBtn.style.borderBottomRightRadius = 0;
         row.Add(sendBtn);
+    }
+
+    /// <summary>
+    /// Starts a poll through the server's /poll command, which shows it in everyone's vote popup.
+    /// No options means Yes/No.
+    /// </summary>
+    private static void BuildPollForm(VisualElement parent)
+    {
+        var questionField = BuildLabeledField(parent, "Question:", "");
+        var optionsField = BuildLabeledField(parent, "Options:", "");
+        var secondsField = BuildLabeledField(parent, "Seconds:", "60");
+
+        var hint = new Label("Separate options with | (up to 6). Leave empty for Yes / No.");
+        hint.style.fontSize = 12;
+        hint.style.color = UIHelpers.TextMuted;
+        hint.style.marginBottom = 6;
+        parent.Add(hint);
+
+        var row = new VisualElement();
+        row.style.flexDirection = FlexDirection.Row;
+        row.style.marginBottom = 12;
+        parent.Add(row);
+
+        var startBtn = BuildPlainButton("Start Poll", UIHelpers.BgButton, () =>
+        {
+            string question = questionField.value?.Trim() ?? "";
+            if (question.Length == 0) return;
+
+            string seconds = int.TryParse(secondsField.value?.Trim(), out int s) ? $"{s} " : "";
+            string options = optionsField.value?.Trim() ?? "";
+            string command = options.Length > 0
+                ? $"/poll {seconds}{question} | {options}"
+                : $"/poll {seconds}{question}";
+            ChatCompat.Send(command);
+
+            questionField.value = "";
+            optionsField.value = "";
+        });
+        startBtn.style.marginRight = 8;
+        row.Add(startBtn);
+
+        row.Add(BuildPlainButton("End Poll", new Color(0.7f, 0.1f, 0.1f), () => ChatCompat.Send("/endpoll")));
+    }
+
+    private static TextField BuildLabeledField(VisualElement parent, string labelText, string value)
+    {
+        var row = new VisualElement();
+        row.style.flexDirection = FlexDirection.Row;
+        row.style.alignItems = Align.Center;
+        row.style.marginBottom = 6;
+        parent.Add(row);
+
+        var label = new Label(labelText);
+        label.style.fontSize = 13;
+        label.style.color = UIHelpers.TextSecondary;
+        label.style.width = 72;
+        row.Add(label);
+
+        var field = new TextField();
+        field.value = value;
+        field.style.flexGrow = 1;
+        field.RegisterCallback<AttachToPanelEvent>(evt => UIHelpers.StyleInputField(field));
+        row.Add(field);
+        return field;
+    }
+
+    private static Button BuildPlainButton(string text, Color bgColor, System.Action onClick)
+    {
+        var btn = new Button(onClick);
+        btn.text = text;
+        btn.style.fontSize = 14;
+        btn.style.backgroundColor = new StyleColor(bgColor);
+        btn.style.color = UIHelpers.TextPrimary;
+        btn.style.paddingLeft = 12;
+        btn.style.paddingRight = 12;
+        btn.style.paddingTop = 4;
+        btn.style.paddingBottom = 4;
+        btn.style.borderTopLeftRadius = 0;
+        btn.style.borderTopRightRadius = 0;
+        btn.style.borderBottomLeftRadius = 0;
+        btn.style.borderBottomRightRadius = 0;
+        return btn;
     }
 
     private static void BuildPlayerActionRow(VisualElement parent, Player player, TextField reasonField)
