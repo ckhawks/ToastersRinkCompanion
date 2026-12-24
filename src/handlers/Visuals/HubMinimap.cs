@@ -31,7 +31,7 @@ public static class HubMinimap
     private const float Padding = 2f;
     private const float RoomInterval = 0.2f;
     // How far the walls and room edges are lifted from their room's colour towards white.
-    private const float LineWhiten = 0.6f;
+    private const float LineWhiten = 0.85f;
 
     private class Room
     {

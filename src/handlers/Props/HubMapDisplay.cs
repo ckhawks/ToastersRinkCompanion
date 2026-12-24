@@ -81,9 +81,8 @@ public static class HubMapDisplay
 
     // The level's Sounds/Audio Reverb Zone (the hangar echo): a 50 m sphere at the rink's centre, which
     // leaves the hall's ends and side rooms dry. Grown to the whole hall while it is shown.
+    /// <summary>The hall's own echo zone (ExpandReverb), destroyed with the hall.</summary>
     private static AudioReverbZone _reverbZone;
-    private static float _reverbMin;
-    private static float _reverbMax;
 
     private struct AmbientState
     {
@@ -460,6 +459,12 @@ public static class HubMapDisplay
     /// (the level has min and max distance both 50 m, a hard edge). The hall's colliders give its extent;
     /// renderers would take in the sky and the sun.
     /// </summary>
+    /// <summary>
+    /// The level's echo is one reverb zone, 50 m round the rink. The hall reaches far past that (the
+    /// promenade, the portal hall), so a zone of the same sound is put at the middle of everything the
+    /// hall draws or collides with, reaching a little past its furthest corner. The level's own zone
+    /// is left as it is.
+    /// </summary>
     private static void ExpandReverb()
     {
         var level = GameObject.Find("Level Default");
@@ -472,32 +477,42 @@ public static class HubMapDisplay
 
         bool any = false;
         var extent = new Bounds();
-        foreach (var collider in _instance.GetComponentsInChildren<Collider>(true))
+        void Add(Bounds b)
         {
-            if (!any) extent = collider.bounds;
-            else extent.Encapsulate(collider.bounds);
+            if (b.size == Vector3.zero) return;
+            if (!any) extent = b;
+            else extent.Encapsulate(b);
             any = true;
         }
+        foreach (var collider in _instance.GetComponentsInChildren<Collider>(true)) Add(collider.bounds);
+        foreach (var renderer in _instance.GetComponentsInChildren<Renderer>(true)) Add(renderer.bounds);
         if (!any) return;
 
-        var centre = zone.transform.position;
-        float reach = 0f;
-        for (int i = 0; i < 8; i++)
+        float reach = extent.extents.magnitude + 5f;
+        var go = new GameObject("HubReverbZone");
+        go.transform.position = extent.center;
+        var hub = go.AddComponent<AudioReverbZone>();
+        hub.reverbPreset = zone.reverbPreset;
+        if (zone.reverbPreset == AudioReverbPreset.User)
         {
-            var corner = new Vector3(
-                (i & 1) == 0 ? extent.min.x : extent.max.x,
-                (i & 2) == 0 ? extent.min.y : extent.max.y,
-                (i & 4) == 0 ? extent.min.z : extent.max.z);
-            reach = Mathf.Max(reach, Vector3.Distance(centre, corner));
+            hub.room = zone.room;
+            hub.roomHF = zone.roomHF;
+            hub.roomLF = zone.roomLF;
+            hub.decayTime = zone.decayTime;
+            hub.decayHFRatio = zone.decayHFRatio;
+            hub.reflections = zone.reflections;
+            hub.reflectionsDelay = zone.reflectionsDelay;
+            hub.reverb = zone.reverb;
+            hub.reverbDelay = zone.reverbDelay;
+            hub.HFReference = zone.HFReference;
+            hub.LFReference = zone.LFReference;
+            hub.diffusion = zone.diffusion;
+            hub.density = zone.density;
         }
-        // A little past the walls, and never smaller than the level's own zone.
-        reach = Mathf.Max(reach + 5f, zone.maxDistance);
-
-        _reverbZone = zone;
-        _reverbMin = zone.minDistance;
-        _reverbMax = zone.maxDistance;
-        zone.maxDistance = reach;
-        zone.minDistance = reach;
+        hub.minDistance = reach;
+        hub.maxDistance = reach;
+        _reverbZone = hub;
+        Plugin.Log($"Hub map: reverb zone at {extent.center}, reach {reach:F0} m (hall {extent.size}), preset {zone.reverbPreset}.");
     }
 
     private static void Hide(GameObject root)
@@ -546,11 +561,7 @@ public static class HubMapDisplay
             if (renderer != null) renderer.lightmapIndex = index;
         _unlightmapped.Clear();
 
-        if (_reverbZone != null)
-        {
-            _reverbZone.minDistance = _reverbMin;
-            _reverbZone.maxDistance = _reverbMax;
-        }
+        if (_reverbZone != null) UnityEngine.Object.Destroy(_reverbZone.gameObject);
         _reverbZone = null;
 
         if (_savedAmbient.HasValue)
