@@ -169,6 +169,7 @@ public static class HubMapDisplay
         HubTravel.AddHubPortals(portalBays);
         HoloToaster.Attach(_instance);
         HideLevel(keepHangar, ownLighting);
+        HideCrowd();
         if (!ownLighting) SetLighting();
         else
         {
@@ -516,6 +517,30 @@ public static class HubMapDisplay
         hub.maxDistance = reach;
         _reverbZone = hub;
         Plugin.Log($"Hub map: reverb zone at {extent.center}, reach {reach:F0} m (hall {extent.size}), preset {zone.reverbPreset}.");
+    }
+
+    /// <summary>
+    /// The game's crowd sits in the stands the hall replaces. Reskin Loader's crowd setting hid it
+    /// for players who had that turned off; everyone else saw spectators floating in the hall.
+    /// </summary>
+    private static void HideCrowd()
+    {
+        if (_instance == null) return;
+        foreach (var member in UnityEngine.Object.FindObjectsByType<CrowdMember>(FindObjectsSortMode.None))
+        {
+            if (member != null && !member.transform.IsChildOf(_instance.transform)) Hide(member.gameObject);
+        }
+    }
+
+    /// <summary>Crowd members can spawn after the hall is up; hide those too.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(CrowdManager), "RegisterCrowdPosition")]
+    public static class HideLateCrowd
+    {
+        [HarmonyLib.HarmonyPostfix]
+        public static void Postfix()
+        {
+            if (IsShown) HideCrowd();
+        }
     }
 
     private static void Hide(GameObject root)
