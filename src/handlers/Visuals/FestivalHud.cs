@@ -22,6 +22,23 @@ public static class FestivalHud
 
     public static bool Hidden => MessagingHandler.module == "festival";
 
+    /// <summary>Hubs pick the player's team themselves too, so the team bar and box go there as well.</summary>
+    public static bool TeamHidden => Hidden || HubMapDisplay.IsShown;
+
+    /// <summary>Repaints the HUD so the team bar and box follow TeamHidden now.</summary>
+    public static void RefreshTeam()
+    {
+        try
+        {
+            var hud = compat.UiViews.Get<UIHUD>();
+            if (hud != null) MarkDirtyMethod?.Invoke(hud, null);
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"FestivalHud team refresh: {e.Message}");
+        }
+    }
+
     /// <summary>Puts the pieces in line with the server's module now, after it changed.</summary>
     public static void Refresh()
     {
@@ -93,7 +110,7 @@ public static class FestivalHud
         {
             try
             {
-                SetTeamShown(__instance, !Hidden);
+                SetTeamShown(__instance, !TeamHidden);
             }
             catch (Exception e)
             {

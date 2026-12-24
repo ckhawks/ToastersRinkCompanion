@@ -7,7 +7,7 @@ namespace ToastersRinkCompanion.handlers;
 /// <summary>
 /// The hub never plays a match (the server keeps it in warmup), so the top of the screen says the room
 /// you're in (HubMinimap), or HUB, instead of WARMUP and the score and clock are hidden while a hub hall is shown, and the team and
-/// position screens never show.
+/// position screens never show. The team bar and box along the bottom go too (FestivalHud.TeamHidden).
 /// </summary>
 public static class HubHud
 {
@@ -30,6 +30,7 @@ public static class HubHud
             Plugin.LogError($"HubHud: {e.Message}");
         }
         RefreshPhase();
+        FestivalHud.RefreshTeam();
     }
 
     /// <summary>Re-renders the phase label so the postfix below applies (or stops applying) now.</summary>
