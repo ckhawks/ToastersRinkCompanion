@@ -178,6 +178,13 @@ public static class PortalDecor
         }
     }
 
+    /// <summary>Text on a portal's overhead screen, as the hub's portals have (the warmup portal on hockey servers).</summary>
+    public static void Sign(Transform root, string tag, string text, Color color)
+    {
+        Label(root, "PortalSign_" + tag, "PortalSignFacing_" + tag, null, ResolveFont(),
+            text, color, 2.5f, 0.95f, TextAlignmentOptions.Center, FontStyles.Normal, 0f);
+    }
+
     private static void TintNamed(Transform root, string prefix, string material, Color color, float emission)
     {
         foreach (var r in root.GetComponentsInChildren<Renderer>(true))

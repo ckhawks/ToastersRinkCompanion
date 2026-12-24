@@ -17,9 +17,14 @@ public static class HubTravel
     private const string RinkOwner = "rink-hub-portal";
     private const string HubOwner = "hub-portals";
 
-    private static readonly Vector3 RinkPortalPosition = new(19.2f, 0f, 0f);
-    private static readonly Quaternion RinkPortalRotation = Quaternion.Euler(0f, -90f, 0f);
-    private static readonly Vector3 RinkPortalAreaSize = new(1.6f, 3f, 1.6f);
+    // Against the boards at center ice, facing the middle of the rink.
+    private static readonly Vector3 RinkPortalPosition = new(21.5f, 0f, 0f);
+    private static readonly Quaternion RinkPortalRotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
+    // The old teleporter, if the hub bundle isn't installed.
+    private static readonly Vector3 FallbackPortalPosition = new(19.2f, 0f, 0f);
+    private static readonly Quaternion FallbackPortalRotation = Quaternion.Euler(0f, -90f, 0f);
+    private static readonly Vector3 FallbackAreaSize = new(1.6f, 3f, 1.6f);
+    private static bool _rinkPortalIsHubModel;
 
     private static bool _rinkPortalOffered;
     private static GameObject _rinkPortal;
@@ -86,9 +91,7 @@ public static class HubTravel
         TravelZones.Add(new TravelZones.Zone
         {
             Owner = RinkOwner,
-            Area = () => _rinkPortal != null && _rinkPortal.activeInHierarchy
-                ? (Bounds?)new Bounds(_rinkPortal.transform.TransformPoint(0f, 1.2f, 0.15f), RinkPortalAreaSize)
-                : null,
+            Area = RinkPortalArea,
             Destination = ServerDirectory.NearestHub,
         });
     }
@@ -101,7 +104,9 @@ public static class HubTravel
         bool show = GlobalStateManager.GameState.Phase == GamePhase.Warmup && !HubMapDisplay.IsShown;
         if (show && _rinkPortal == null)
         {
-            _rinkPortal = Portals.SpawnLoose(RinkPortalPosition, RinkPortalRotation);
+            _rinkPortal = HubPortalModel.Spawn(RinkPortalPosition, RinkPortalRotation);
+            _rinkPortalIsHubModel = _rinkPortal != null;
+            if (_rinkPortal == null) _rinkPortal = Portals.SpawnLoose(FallbackPortalPosition, FallbackPortalRotation);
             if (_rinkPortal == null) return;
             _rinkPortal.name = "TRC_HubPortal";
             // The server has no portal here, so it must not be solid on our side either.
@@ -111,6 +116,19 @@ public static class HubTravel
         {
             DestroyRinkPortal();
         }
+    }
+
+    /// <summary>The space just in front of the field, as wide and tall as it.</summary>
+    private static Bounds? RinkPortalArea()
+    {
+        if (_rinkPortal == null || !_rinkPortal.activeInHierarchy) return null;
+        var t = _rinkPortal.transform;
+        if (!_rinkPortalIsHubModel) return new Bounds(t.TransformPoint(0f, 1.2f, 0.15f), FallbackAreaSize);
+
+        var size = HubPortalModel.FieldSize;
+        Vector3 local = new(Mathf.Max(size.x, 1.5f), Mathf.Max(size.y, 2.5f), 1.6f);
+        Vector3 world = t.rotation * local;
+        return new Bounds(t.TransformPoint(0f, local.y / 2f, 0.6f), new Vector3(Mathf.Abs(world.x), Mathf.Abs(world.y), Mathf.Abs(world.z)));
     }
 
     private static void DestroyRinkPortal()
@@ -179,6 +197,7 @@ public static class HubTravel
     {
         _rinkPortalOffered = false;
         DestroyRinkPortal();
+        HubPortalModel.Teardown();
         TravelRunner.Teardown();
     }
 }

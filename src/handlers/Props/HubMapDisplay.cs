@@ -139,12 +139,8 @@ public static class HubMapDisplay
         Clear();
         if (name.Length == 0) return;
 
-        if (!_bundles.TryGetValue(name, out var bundle) || bundle == null)
-        {
-            bundle = PrefabHelper.LoadAssetBundle($"assetbundles/hub_{name}");
-            if (bundle == null) return;
-            _bundles[name] = bundle;
-        }
+        var bundle = Bundle(name);
+        if (bundle == null) return;
 
         var prefab = bundle.LoadAllAssets<GameObject>().FirstOrDefault();
         if (prefab == null)
@@ -237,7 +233,7 @@ public static class HubMapDisplay
     /// materials keep the bundle's shader: the swap breaks them (see the collectibles' glass).
     /// Emission is switched back on after the swap.
     /// </summary>
-    private static void FixMaterials(GameObject hall)
+    public static void FixMaterials(GameObject hall)
     {
         var urpLit = Shader.Find("Universal Render Pipeline/Lit");
         if (urpLit == null) return;
@@ -587,6 +583,15 @@ public static class HubMapDisplay
 
     /// <summary>Whether a hub hall is on screen.</summary>
     public static bool IsShown => _instance != null;
+
+    /// <summary>The hub_<name> bundle, loaded once and kept: Unity refuses to load the same file twice.</summary>
+    public static AssetBundle Bundle(string name)
+    {
+        if (_bundles.TryGetValue(name, out var bundle) && bundle != null) return bundle;
+        bundle = PrefabHelper.LoadAssetBundle($"assetbundles/hub_{name}");
+        if (bundle != null) _bundles[name] = bundle;
+        return bundle;
+    }
 
     public static void Clear()
     {
