@@ -18,7 +18,7 @@ public static class HubCasinoCards
 {
     /// <summary>A card on the felt, a little over real size so it reads from a stool.</summary>
     private const float CardW = 0.085f;
-    private const float CardH = 0.12f;
+    private const float CardH = 0.119f;
     private const float Lift = 0.004f;
 
     private class Spot
@@ -39,6 +39,7 @@ public static class HubCasinoCards
     private static readonly Dictionary<string, Table> _tables = new();
     private static Material _face;
     private static Material _back;
+    private static Material _deck;
     private static TMP_FontAsset _font;
     private static bool _suitGlyphs;
 
@@ -159,7 +160,19 @@ public static class HubCasinoCards
         go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(Vector3.down, up));
         go.transform.localScale = new Vector3(CardW, CardH, 1f);
         bool down = code == null || code.Length < 2 || code == "??";
-        go.GetComponent<MeshRenderer>().sharedMaterial = down ? _back : _face;
+        var renderer = go.GetComponent<MeshRenderer>();
+        if (_deck != null)
+        {
+            // The Toaster's Rink deck: one material, each card picking its cell of the atlas.
+            renderer.sharedMaterial = _deck;
+            var block = new MaterialPropertyBlock();
+            Vector4 st = CasinoCardArt.ScaleOffset(down ? "??" : code);
+            block.SetVector("_BaseMap_ST", st);
+            block.SetVector("_MainTex_ST", st);
+            renderer.SetPropertyBlock(block);
+            return go;
+        }
+        renderer.sharedMaterial = down ? _back : _face;
         if (down) return go;
 
         char suit = code[1];
@@ -193,6 +206,22 @@ public static class HubCasinoCards
     {
         if (_face != null) return;
         var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        var atlas = CasinoCardArt.Atlas;
+        if (atlas != null)
+        {
+            _deck = new Material(shader) { name = "CasinoDeck" };
+            if (_deck.HasProperty("_BaseMap")) _deck.SetTexture("_BaseMap", atlas);
+            _deck.mainTexture = atlas;
+            _deck.color = Color.white;
+            if (_deck.HasProperty("_Smoothness")) _deck.SetFloat("_Smoothness", 0.3f);
+            // Cut out the rounded corners.
+            if (_deck.HasProperty("_AlphaClip"))
+            {
+                _deck.SetFloat("_AlphaClip", 1f);
+                _deck.SetFloat("_Cutoff", 0.5f);
+                _deck.EnableKeyword("_ALPHATEST_ON");
+            }
+        }
         _face = new Material(shader) { name = "CasinoCardFace" };
         _face.color = new Color(0.95f, 0.94f, 0.9f);
         if (_face.HasProperty("_Smoothness")) _face.SetFloat("_Smoothness", 0.35f);

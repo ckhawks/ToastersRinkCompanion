@@ -541,6 +541,7 @@ public static class HubMapDisplay
         HubSeats.Detach();
         HubCasino.Detach();
         HubFishing.Detach();
+        HubPrompts.Clear();
         HubVolumetrics.Disable();
         MapLighting.Detach();
         if (_instance != null) UnityEngine.Object.Destroy(_instance);

@@ -579,6 +579,17 @@ public static class HubCasino
         card.style.alignItems = Align.Center;
         card.style.justifyContent = Justify.Center;
         Round(card, small ? 3 : 5);
+        var sprite = CasinoCardArt.Sprite(code);
+        if (sprite != null)
+        {
+            // The Toaster's Rink deck. Same 5:7 shape as the atlas cells.
+            card.style.width = small ? 46 : 62;
+            card.style.height = small ? 64 : 87;
+            card.style.backgroundImage = new StyleBackground(sprite);
+            // Small cards fan out overlapping, so a five-card hand fits its seat; the corner index stays visible.
+            card.style.marginRight = small ? -16 : 4;
+            return card;
+        }
         if (code == null || code.Length < 2 || code == "??")
         {
             card.style.backgroundColor = CardBack;
