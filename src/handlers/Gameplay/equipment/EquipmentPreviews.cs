@@ -59,8 +59,10 @@ public sealed class EquipmentPreviews : IDisposable
         }
 
         _middleTexture = NewTexture(middleSize);
+        // Stays enabled: one that starts disabled and is switched on later drew nothing on the bench.
+        // With nothing hovered it points at empty space below the stations.
         _middleCamera = NewCamera("TRC_WheelPreview_Middle", _middleTexture);
-        _middleCamera.enabled = false;
+        _middleCamera.transform.position = Origin + Vector3.down * 50f;
     }
 
     /// <summary>Slot i's texture, or null when it has no render (empty hands, or the model failed).</summary>
@@ -80,8 +82,8 @@ public sealed class EquipmentPreviews : IDisposable
         }
 
         var target = hovered >= 0 && hovered < _stations.Count ? _stations[hovered] : null;
-        _middleCamera.enabled = target != null;
         if (target != null) Aim(_middleCamera, target, _middleSize);
+        else _middleCamera.transform.position = Origin + Vector3.down * 50f;
     }
 
     public void Dispose()

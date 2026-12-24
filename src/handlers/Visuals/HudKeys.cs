@@ -31,15 +31,14 @@ public static class HudKeys
     public static MouseButton MouseOf(InputAction action)
     {
         if (action == null) return MouseButton.None;
+        // The game binds through a modifier composite even with no modifier set, so count every
+        // filled-in path: one mouse path and nothing else is a plain mouse button.
         string path = null;
         foreach (var b in action.bindings)
         {
-            if (b.isComposite || b.isPartOfComposite) return MouseButton.None;
-            if (!string.IsNullOrEmpty(b.effectivePath))
-            {
-                path = b.effectivePath;
-                break;
-            }
+            if (b.isComposite || string.IsNullOrEmpty(b.effectivePath)) continue;
+            if (path != null) return MouseButton.None;
+            path = b.effectivePath;
         }
         if (path == null || !path.StartsWith("<Mouse>", StringComparison.OrdinalIgnoreCase)) return MouseButton.None;
         if (path.EndsWith("/rightButton", StringComparison.OrdinalIgnoreCase)) return MouseButton.Right;

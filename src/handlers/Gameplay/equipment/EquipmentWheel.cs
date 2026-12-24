@@ -472,15 +472,12 @@ public static class EquipmentWheel
         // What you hold: light washing out from the inner edge, and a line along it.
         if (w.Held)
         {
-            const int bands = 10;
-            float reach = (Outer - Inner) * 0.7f;
-            for (int b = 0; b < bands; b++)
-            {
-                float r0 = Inner + reach * b / bands;
-                float r1 = Inner + reach * (b + 1) / bands;
-                float a = 0.26f * Mathf.Pow(1f - b / (float)bands, 1.5f);
-                FillPolygon(p, Sector(a0, a1, r1, r0), new Color(1f, 1f, 1f, a));
-            }
+            // Nested sectors from the inner edge, each reaching a little further: where they overlap
+            // the light adds up, so it fades outward with no seams between bands.
+            const int layers = 14;
+            float reach = (Outer - Inner) * 0.75f;
+            for (int b = 1; b <= layers; b++)
+                FillPolygon(p, Sector(a0, a1, Inner + reach * b / layers, Inner), new Color(1f, 1f, 1f, 0.022f));
             float gi = Gap * 0.5f / Inner;
             StrokeLine(p, Arc(a0 + gi, a1 - gi, Inner + 2f, 24), Color.white, 3f, false);
         }
