@@ -3,60 +3,40 @@ using UnityEngine;
 namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
-/// The portal countdown's sound, heard only by the player in the portal (2D, no position): an airy
-/// rush made live from filtered noise. It follows the same progress as the screen effect, so it rises
-/// while they stand in the portal and falls back when they step out:
-/// - louder, and the filter opens from a low hush to a bright rush;
-/// - slow swells, so it breathes like wind rather than holding one note;
-/// - as the screen goes to black it sweeps back down and fades out, with no hit at the end.
+/// The portal countdown's sound, heard only by the player in the portal (2D). It follows the same
+/// progress as the screen effect, so it builds while they stand in the portal and winds back down
+/// when they step out. TravelSynth makes it live; see there for the layers.
 /// </summary>
 public static class TravelSound
 {
-    private const float LowHz = 220f;
-    private const float HighHz = 2400f;
-    private const float EndHz = 110f;
-
     private static GameObject _host;
     private static AudioSource _source;
-    private static TravelNoise _noise;
-    private static float _lastLevel;
-    private static float _lastCenter = LowHz;
-
-    /// <summary>Off while a sound is being chosen: the filtered-noise rush sounded like static.</summary>
-    public static bool Enabled = false;
+    private static TravelSynth _synth;
 
     /// <summary>progress: 0..1 through the countdown.</summary>
     public static void Set(float progress)
     {
-        if (!Enabled) return;
         Ensure();
-        float p = Mathf.Clamp01(progress);
-        if (p <= 0f)
-        {
-            _noise.Level = 0f;
-            return;
-        }
-        if (!_source.isPlaying) _source.Play();
-
-        _lastLevel = Mathf.Lerp(0.05f, 0.42f, Mathf.Pow(p, 1.3f));
-        _lastCenter = LowHz * Mathf.Pow(HighHz / LowHz, p);
-        _noise.Level = _lastLevel;
-        _noise.Center = _lastCenter;
-        _noise.Resonance = Mathf.Lerp(0.15f, 0.45f, p);
+        _synth.Progress = Mathf.Clamp01(progress);
+        _synth.Dive = 0f;
+        _synth.Volume = 1f;
+        if (progress > 0f && !_source.isPlaying) _source.Play();
     }
 
-    /// <summary>The screen going to black (t: 0..1): sweep down and fade out.</summary>
+    /// <summary>The screen going to black (t: 0..1): the pitch bends down and it fades out.</summary>
     public static void FadeOut(float t)
     {
-        if (_noise == null) return;
-        float k = 1f - Mathf.Clamp01(t);
-        _noise.Level = _lastLevel * k * k;
-        _noise.Center = Mathf.Lerp(EndHz, _lastCenter, k);
+        if (_synth == null) return;
+        t = Mathf.Clamp01(t);
+        _synth.Dive = t;
+        _synth.Volume = (1f - t) * (1f - t);
     }
 
     public static void Stop()
     {
-        if (_noise != null) _noise.Level = 0f;
+        if (_synth == null) return;
+        _synth.Volume = 0f;
+        _synth.Progress = 0f;
     }
 
     private static void Ensure()
@@ -69,15 +49,13 @@ public static class TravelSound
         _source.playOnAwake = false;
         _source.spatialBlend = 0f;
         _source.loop = true;
-        // A clip of ones keeps the source running; TravelNoise writes over it.
-        var ones = new float[4096];
-        for (int i = 0; i < ones.Length; i++) ones[i] = 1f;
-        var clip = AudioClip.Create("TRC_TravelCarrier", ones.Length, 1, AudioSettings.outputSampleRate, false);
-        clip.SetData(ones, 0);
-        _source.clip = clip;
+        // A clip keeps the source running; TravelSynth writes over its samples.
+        var carrier = AudioClip.Create("TRC_TravelCarrier", 4096, 2, AudioSettings.outputSampleRate, false);
+        carrier.SetData(new float[4096 * 2], 0);
+        _source.clip = carrier;
 
-        _noise = _host.AddComponent<TravelNoise>();
-        _noise.SampleRate = AudioSettings.outputSampleRate;
+        _synth = _host.AddComponent<TravelSynth>();
+        _synth.SampleRate = AudioSettings.outputSampleRate;
     }
 
     public static void Teardown()
@@ -85,76 +63,211 @@ public static class TravelSound
         if (_host != null) Object.Destroy(_host);
         _host = null;
         _source = null;
-        _noise = null;
+        _synth = null;
     }
 }
 
 /// <summary>
-/// Makes the rush on the audio thread: white noise through a band-pass whose centre, level and
-/// resonance glide toward what TravelSound sets, plus a low rumble and slow swells.
+/// The portal sound, made on the audio thread. Everything follows the progress (gliding, so nothing
+/// steps) and a vortex that spins and pulses faster the further in you are:
+/// - body: a low warbling drone underneath;
+/// - vortex: a detuned mid chord that pulses and circles around the listener;
+/// - suction: filtered air, circling a quarter turn behind, its filter opening as it builds;
+/// - dust: many tiny soft grains, sparse at first and denser near the end;
+/// - pull: a soft tone rising through the whole countdown.
+/// Over the last fifth everything lifts up to a fifth higher; into the black it bends down and fades.
 /// </summary>
-public class TravelNoise : MonoBehaviour
+public class TravelSynth : MonoBehaviour
 {
-    public volatile float Level;
-    public volatile float Center = 220f;
-    public volatile float Resonance = 0.2f;
+    private const float OutputGain = 0.22f;
+    private const int MaxGrains = 48;
+    private const float TwoPi = 2f * Mathf.PI;
+
+    public volatile float Progress;
+    public volatile float Dive;
+    public volatile float Volume;
     public int SampleRate = 48000;
 
-    private float _level;
-    private float _center = 220f;
-    private float _res = 0.2f;
-    private float _low;
-    private float _band;
-    private float _rumble;
-    private float _lfo1;
-    private float _lfo2;
-    private uint _seed = 0x9E3779B9u;
+    // Glided controls.
+    private float _p;
+    private float _dive;
+    private float _vol;
+    private float _come;
+
+    // Oscillator phases (radians).
+    private float _body1, _body2;
+    private float _vox1, _vox2, _vox3, _voxFifth;
+    private float _pull1, _pull2;
+    private float _spin, _throb;
+
+    // Filter states.
+    private float _bodyA, _bodyB;
+    private float _voxA, _voxB;
+    private float _airA, _airB, _airC;
+    private float _pullA, _pullB;
+    private float _dustLA, _dustLB, _dustRA, _dustRB;
+
+    // Grains.
+    private readonly float[] _gPhase = new float[MaxGrains];
+    private readonly float[] _gStep = new float[MaxGrains];
+    private readonly int[] _gAge = new int[MaxGrains];
+    private readonly int[] _gLength = new int[MaxGrains];
+    private readonly float[] _gAmp = new float[MaxGrains];
+    private readonly float[] _gLeft = new float[MaxGrains];
+    private readonly float[] _gRight = new float[MaxGrains];
+    private int _nextGrain;
+    private uint _seed = 0x2545F491u;
 
     private void OnAudioFilterRead(float[] data, int channels)
     {
         float sr = SampleRate > 0 ? SampleRate : 48000f;
-        // Glide toward the targets over about 60 ms, so nothing steps or clicks.
-        float glide = 1f - Mathf.Exp(-1f / (0.06f * sr));
-        float targetLevel = Level;
-        float targetCenter = Center;
-        float targetRes = Resonance;
-        float rumbleAlpha = 1f - Mathf.Exp(-2f * Mathf.PI * 90f / sr);
-        float lfoStep1 = 2f * Mathf.PI * 0.55f / sr;
-        float lfoStep2 = 2f * Mathf.PI * 1.3f / sr;
+        float inv = 1f / sr;
+        float glide = 1f - Mathf.Exp(-1f / (0.03f * sr));
+        float comeAlpha = 1f - Mathf.Exp(-TwoPi * 3f * inv);
+        float targetP = Progress;
+        float targetDive = Dive;
+        float targetVol = Volume;
 
         for (int i = 0; i < data.Length; i += channels)
         {
-            _level += (targetLevel - _level) * glide;
-            _center += (targetCenter - _center) * glide;
-            _res += (targetRes - _res) * glide;
+            _p += (targetP - _p) * glide;
+            _dive += (targetDive - _dive) * glide;
+            _vol += (targetVol - _vol) * glide;
+            float p = _p;
+            _come += comeAlpha * (Mathf.Pow(p, 0.9f) - _come);
+            float come = _come;
 
-            _lfo1 += lfoStep1;
-            _lfo2 += lfoStep2;
-            if (_lfo1 > 2f * Mathf.PI) _lfo1 -= 2f * Mathf.PI;
-            if (_lfo2 > 2f * Mathf.PI) _lfo2 -= 2f * Mathf.PI;
-            float swell = 0.7f + 0.2f * Mathf.Sin(_lfo1) + 0.1f * Mathf.Sin(_lfo2);
+            float bend = 1f - 0.4f * _dive;
+            float liftAmt = Mathf.Pow(Mathf.Clamp01((p - 0.8f) / 0.2f), 2.2f);
+            float lift = Mathf.Pow(1.5f, liftAmt);
 
-            float noise = Noise();
-            // Chamberlin state-variable band-pass; the centre wobbles a little with the swell.
-            float fc = Mathf.Min(_center * (0.85f + 0.3f * swell), sr * 0.2f);
-            float f = 2f * Mathf.Sin(Mathf.PI * fc / sr);
-            float damp = 2f - 2f * _res;
-            float high = noise - _low - damp * _band;
-            _band += f * high;
-            _low += f * _band;
+            _spin = Wrap(_spin + TwoPi * (0.15f + 1.25f * Mathf.Pow(p, 1.3f)) * inv);
+            _throb = Wrap(_throb + TwoPi * (1.5f + 7.5f * Mathf.Pow(p, 1.2f)) * inv);
 
-            _rumble += rumbleAlpha * (noise - _rumble);
+            // Body.
+            float f1 = 62f * Mathf.Pow(1.12f, p) * bend;
+            _body1 = Wrap(_body1 + TwoPi * f1 * inv);
+            _body2 = Wrap(_body2 + TwoPi * f1 * 2.002f * inv);
+            float body = Tanh(1.2f * Mathf.Sin(_body1)) + 0.5f * Mathf.Sin(_body2);
+            body = Lp2(body, 280f, inv, ref _bodyA, ref _bodyB) * 0.45f * come;
 
-            float sample = (_band * 1.8f + _rumble * 4.8f) * _level * swell;
-            for (int c = 0; c < channels; c++) data[i + c] = sample;
+            // Vortex.
+            float f2 = 196f * Mathf.Pow(1.25f, p) * lift * bend;
+            _vox1 = Wrap(_vox1 + TwoPi * f2 * inv);
+            _vox2 = Wrap(_vox2 + TwoPi * f2 * 1.011f * inv);
+            _vox3 = Wrap(_vox3 + TwoPi * f2 * 0.9885f * inv);
+            _voxFifth = Wrap(_voxFifth + TwoPi * f2 * 1.5f * inv);
+            float vox = Mathf.Sin(_vox1) + Mathf.Sin(_vox2) + Mathf.Sin(_vox3) + 0.35f * Mathf.Sin(_voxFifth);
+            vox = Lp2(vox, 850f * lift, inv, ref _voxA, ref _voxB);
+            vox *= (1f - 0.45f * (0.5f + 0.5f * Mathf.Sin(_throb))) * 0.32f * Mathf.Pow(come, 1.2f);
+
+            // Suction.
+            float airHz = (180f + 650f * p) * lift * bend;
+            float air = Lp1(Noise(), airHz, inv, ref _airA);
+            air = Lp1(air, airHz, inv, ref _airB);
+            air = Lp1(air, airHz, inv, ref _airC) * 6f;
+            air *= (1f - 0.25f * (0.5f + 0.5f * Mathf.Sin(_throb + 1f))) * 0.32f * Mathf.Pow(come, 1.4f);
+
+            // Pull.
+            float f5 = 110f * Mathf.Pow(2f, p) * lift * bend;
+            _pull1 = Wrap(_pull1 + TwoPi * f5 * inv);
+            _pull2 = Wrap(_pull2 + TwoPi * f5 * 2.003f * inv);
+            float pull = Mathf.Sin(_pull1) + 0.3f * Mathf.Sin(_pull2);
+            pull = Lp2(pull, 600f * lift, inv, ref _pullA, ref _pullB) * 0.22f * come * come;
+
+            // Dust.
+            float dustL = 0f, dustR = 0f;
+            if (_vol > 0.99f && p > 0.001f && _dive < 0.001f && --_nextGrain <= 0)
+            {
+                float rate = 4f + 50f * Mathf.Pow(p, 1.5f);
+                _nextGrain = Mathf.Max(1, (int)(sr * -Mathf.Log(Mathf.Max(1e-6f, Random01())) / rate));
+                SpawnGrain(sr, p, lift);
+            }
+            for (int g = 0; g < MaxGrains; g++)
+            {
+                if (_gLength[g] == 0) continue;
+                float w = 0.5f - 0.5f * Mathf.Cos(TwoPi * _gAge[g] / (_gLength[g] - 1));
+                float s = Mathf.Sin(_gPhase[g]) * w * _gAmp[g];
+                dustL += s * _gLeft[g];
+                dustR += s * _gRight[g];
+                _gPhase[g] = Wrap(_gPhase[g] + _gStep[g]);
+                if (++_gAge[g] >= _gLength[g]) _gLength[g] = 0;
+            }
+            dustL = Lp2(dustL, 2200f, inv, ref _dustLA, ref _dustLB) * come;
+            dustR = Lp2(dustR, 2200f, inv, ref _dustRA, ref _dustRB) * come;
+
+            // Mix, with the vortex and suction circling.
+            Pan(0.55f * Mathf.Sin(_spin), out float vl, out float vr);
+            Pan(0.6f * Mathf.Sin(_spin - Mathf.PI * 0.5f), out float al, out float ar);
+            const float centre = 0.70710678f;
+            float left = (body + pull) * centre + vox * vl + air * al + dustL;
+            float right = (body + pull) * centre + vox * vr + air * ar + dustR;
+            float gain = OutputGain * _vol;
+            left *= gain;
+            right *= gain;
+
+            if (channels == 1)
+            {
+                data[i] = (left + right) * 0.5f;
+            }
+            else
+            {
+                data[i] = left;
+                data[i + 1] = right;
+                for (int c = 2; c < channels; c++) data[i + c] = 0f;
+            }
         }
     }
 
-    private float Noise()
+    private void SpawnGrain(float sr, float p, float lift)
+    {
+        for (int g = 0; g < MaxGrains; g++)
+        {
+            if (_gLength[g] != 0) continue;
+            float f = Mathf.Lerp(700f, 1300f, Random01()) * Mathf.Pow(1.2f, p) * lift;
+            _gPhase[g] = 0f;
+            _gStep[g] = TwoPi * f / sr;
+            _gAge[g] = 0;
+            _gLength[g] = (int)(sr * 0.05f);
+            _gAmp[g] = Mathf.Lerp(0.3f, 1f, Random01()) * 0.05f;
+            Pan(Mathf.Lerp(-0.9f, 0.9f, Random01()), out _gLeft[g], out _gRight[g]);
+            return;
+        }
+    }
+
+    private static void Pan(float angle, out float left, out float right)
+    {
+        float a = (angle + 1f) * Mathf.PI * 0.25f;
+        left = Mathf.Cos(a);
+        right = Mathf.Sin(a);
+    }
+
+    private static float Lp1(float x, float hz, float inv, ref float state)
+    {
+        float a = 1f - Mathf.Exp(-TwoPi * hz * inv);
+        state += a * (x - state);
+        return state;
+    }
+
+    private static float Lp2(float x, float hz, float inv, ref float a, ref float b) =>
+        Lp1(Lp1(x, hz, inv, ref a), hz, inv, ref b);
+
+    private static float Wrap(float phase) => phase >= TwoPi ? phase - TwoPi : phase;
+
+    private static float Tanh(float x)
+    {
+        float e = Mathf.Exp(2f * x);
+        return (e - 1f) / (e + 1f);
+    }
+
+    private float Random01()
     {
         _seed ^= _seed << 13;
         _seed ^= _seed >> 17;
         _seed ^= _seed << 5;
-        return (_seed & 0xFFFFFF) / (float)0x800000 - 1f;
+        return (_seed & 0xFFFFFF) / (float)0x1000000;
     }
+
+    /// <summary>Roughly normal noise (sum of uniforms), like the reference's Gaussian.</summary>
+    private float Noise() => (Random01() + Random01() + Random01() + Random01() - 2f) * 1.73f;
 }
