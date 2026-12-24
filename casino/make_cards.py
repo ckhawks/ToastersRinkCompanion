@@ -38,7 +38,7 @@ SUITS = "cdhs"
 GLYPH = {"c": "\u2663", "d": "\u2666", "h": "\u2665", "s": "\u2660"}
 RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
 
-BACK = "europa"
+BACK = "europa_dark_deep"
 
 
 def bahn(size, style="Bold"):
