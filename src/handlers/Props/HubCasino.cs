@@ -539,7 +539,7 @@ public static class HubCasino
     {
         var box = new VisualElement();
         box.style.width = width;
-        box.style.height = 104;
+        box.style.height = 124;
         box.style.alignItems = Align.Center;
         box.style.marginLeft = 3;
         box.style.marginRight = 3;
