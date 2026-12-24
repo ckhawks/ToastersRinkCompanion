@@ -14,7 +14,9 @@ namespace ToastersRinkCompanion.handlers;
 public static class TravelCountdown
 {
     public const float Seconds = 5f;
-    private const float BlackSeconds = 0.6f;
+    // The screen goes black over the sound's last surge, then stays black while the landing thump
+    // plays; only then does the join start, so the whole sound is heard before we leave.
+    private const float BlackSeconds = TravelSynth.SurgeSeconds;
     private const float HoldMinSeconds = 0.5f;
     private const float HoldTimeoutSeconds = 10f;
     private const float FadeOutSeconds = 0.6f;
@@ -169,6 +171,7 @@ public static class TravelCountdown
                     _stage = Stage.ToBlack;
                     _elapsed = 0f;
                     _source = null;
+                    TravelSound.Yank();
                 }
                 else if (_progress <= 0f && !_inside)
                 {
@@ -178,8 +181,9 @@ public static class TravelCountdown
 
             case Stage.ToBlack:
                 _effects?.Draw(1f, _elapsed / BlackSeconds, deltaTime);
-                TravelSound.FadeOut(_elapsed / BlackSeconds);
-                if (_elapsed >= BlackSeconds)
+                if (_elapsed >= BlackSeconds && _title != null) _title.text = "";
+                if (_elapsed >= BlackSeconds && _hint != null) _hint.text = "";
+                if (_elapsed >= TravelSound.EndSeconds)
                 {
                     _stage = Stage.Holding;
                     _elapsed = 0f;

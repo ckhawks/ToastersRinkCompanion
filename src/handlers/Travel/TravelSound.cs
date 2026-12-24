@@ -18,25 +18,31 @@ public static class TravelSound
     {
         Ensure();
         _synth.Progress = Mathf.Clamp01(progress);
-        _synth.Dive = 0f;
+        _synth.Yanking = false;
         _synth.Volume = 1f;
         if (progress > 0f && !_source.isPlaying) _source.Play();
     }
 
-    /// <summary>The screen going to black (t: 0..1): the pitch bends down and it fades out.</summary>
-    public static void FadeOut(float t)
+    /// <summary>
+    /// The countdown reached the end: a last quick surge, a cut, then a soft low thump and a short
+    /// breath of air. It lasts EndSeconds; the join waits for it, so it all plays before we leave.
+    /// </summary>
+    public static void Yank()
     {
         if (_synth == null) return;
-        t = Mathf.Clamp01(t);
-        _synth.Dive = t;
-        _synth.Volume = (1f - t) * (1f - t);
+        _synth.Progress = 1f;
+        _synth.Yanking = true;
     }
+
+    /// <summary>How long Yank's sound lasts.</summary>
+    public const float EndSeconds = TravelSynth.SurgeSeconds + 0.75f;
 
     public static void Stop()
     {
         if (_synth == null) return;
         _synth.Volume = 0f;
         _synth.Progress = 0f;
+        _synth.Yanking = false;
     }
 
     private static void Ensure()
@@ -75,7 +81,8 @@ public static class TravelSound
 /// - suction: filtered air, circling a quarter turn behind, its filter opening as it builds;
 /// - dust: many tiny soft grains, sparse at first and denser near the end;
 /// - pull: a soft tone rising through the whole countdown.
-/// Over the last fifth everything lifts up to a fifth higher; into the black it bends down and fades.
+/// Over the last fifth everything lifts up to a fifth higher. At the end (Yanking) it surges up for a
+/// moment and cuts, and a soft low thump and a short breath of air follow, like landing on the other side.
 /// </summary>
 public class TravelSynth : MonoBehaviour
 {
@@ -83,15 +90,19 @@ public class TravelSynth : MonoBehaviour
     private const int MaxGrains = 48;
     private const float TwoPi = 2f * Mathf.PI;
 
+    public const float SurgeSeconds = 0.25f;
+
     public volatile float Progress;
-    public volatile float Dive;
+    public volatile bool Yanking;
     public volatile float Volume;
     public int SampleRate = 48000;
 
     // Glided controls.
     private float _p;
-    private float _dive;
     private float _vol;
+    private int _yank = -1;
+    private float _thump;
+    private float _tailA, _tailB;
     private float _come;
 
     // Oscillator phases (radians).
@@ -125,21 +136,28 @@ public class TravelSynth : MonoBehaviour
         float glide = 1f - Mathf.Exp(-1f / (0.03f * sr));
         float comeAlpha = 1f - Mathf.Exp(-TwoPi * 3f * inv);
         float targetP = Progress;
-        float targetDive = Dive;
         float targetVol = Volume;
+        bool yanking = Yanking;
+        if (!yanking) _yank = -1;
+        else if (_yank < 0) _yank = 0;
 
         for (int i = 0; i < data.Length; i += channels)
         {
             _p += (targetP - _p) * glide;
-            _dive += (targetDive - _dive) * glide;
             _vol += (targetVol - _vol) * glide;
+
+            // The end: surge (s 0..1) for SurgeSeconds, then the main layers cut (5 ms, no click).
+            float yt = _yank >= 0 ? _yank++ * inv : -1f;
+            float surge = yt >= 0f ? Mathf.Clamp01(yt / SurgeSeconds) : 0f;
+            float surgeOn = yt >= 0f && yt < SurgeSeconds ? 1f : 0f;
+            float layers = yt < 0f ? 1f : yt < SurgeSeconds ? 1f + 0.35f * surge * surge : Mathf.Clamp01(1f - (yt - SurgeSeconds) / 0.005f);
             float p = _p;
             _come += comeAlpha * (Mathf.Pow(p, 0.9f) - _come);
             float come = _come;
 
-            float bend = 1f - 0.4f * _dive;
+            const float bend = 1f;
             float liftAmt = Mathf.Pow(Mathf.Clamp01((p - 0.8f) / 0.2f), 2.2f);
-            float lift = Mathf.Pow(1.5f, liftAmt);
+            float lift = Mathf.Pow(1.5f, liftAmt) * (1f + 0.25f * surge * surge * surgeOn);
 
             _spin = Wrap(_spin + TwoPi * (0.15f + 1.25f * Mathf.Pow(p, 1.3f)) * inv);
             _throb = Wrap(_throb + TwoPi * (1.5f + 7.5f * Mathf.Pow(p, 1.2f)) * inv);
@@ -177,7 +195,7 @@ public class TravelSynth : MonoBehaviour
 
             // Dust.
             float dustL = 0f, dustR = 0f;
-            if (_vol > 0.99f && p > 0.001f && _dive < 0.001f && --_nextGrain <= 0)
+            if (_vol > 0.99f && p > 0.001f && yt < 0f && --_nextGrain <= 0)
             {
                 float rate = 4f + 50f * Mathf.Pow(p, 1.5f);
                 _nextGrain = Mathf.Max(1, (int)(sr * -Mathf.Log(Mathf.Max(1e-6f, Random01())) / rate));
@@ -200,8 +218,22 @@ public class TravelSynth : MonoBehaviour
             Pan(0.55f * Mathf.Sin(_spin), out float vl, out float vr);
             Pan(0.6f * Mathf.Sin(_spin - Mathf.PI * 0.5f), out float al, out float ar);
             const float centre = 0.70710678f;
-            float left = (body + pull) * centre + vox * vl + air * al + dustL;
-            float right = (body + pull) * centre + vox * vr + air * ar + dustR;
+            float left = ((body + pull) * centre + vox * vl + air * al + dustL) * layers;
+            float right = ((body + pull) * centre + vox * vr + air * ar + dustR) * layers;
+
+            // Landing: a low thump that drops in pitch, and a short breath of air, from the cut on.
+            float lt = yt - SurgeSeconds;
+            if (lt >= 0f)
+            {
+                float thumpHz = 70f * Mathf.Exp(-lt / 0.12f) + 38f;
+                _thump = Wrap(_thump + TwoPi * thumpHz * inv);
+                float onset = Mathf.Clamp01(lt / 0.004f);
+                float thump = Mathf.Sin(_thump) * Mathf.Exp(-lt / 0.18f) * onset * 0.9f;
+                float breath = Lp2(Noise(), 900f, inv, ref _tailA, ref _tailB) * Mathf.Exp(-lt / 0.35f) * Mathf.Clamp01(lt / 0.02f) * 1.25f;
+                float land = (thump + breath) * centre;
+                left += land;
+                right += land;
+            }
             float gain = OutputGain * _vol;
             left *= gain;
             right *= gain;
