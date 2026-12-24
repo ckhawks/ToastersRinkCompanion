@@ -60,7 +60,7 @@
        next to Puck.app. Puck's ModManager resolves Plugins relative to the process working
        directory, so a sideloaded build is only picked up when the game is launched from the
        game folder (Terminal), not from Steam/Finder. -->
-  <Target Name="PostBuildMoveDll" AfterTargets="Build">
+  <Target Name="PostBuildMoveDll" AfterTargets="Build" Condition="'$(NoDeploy)' != 'true'">
     <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
       <PluginTargetDir>C:\Program Files (x86)\Steam\steamapps\common\Puck\Plugins\ToastersRinkCompanion\$(GameBuildFolder)</PluginTargetDir>
     </PropertyGroup>
