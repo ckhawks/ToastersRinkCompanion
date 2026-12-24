@@ -178,6 +178,16 @@ public static class ClientChat
                 string displayName = InputManager.GetKeyBindDisplayString(InputManager.PositionSelectAction);
                 content = content.Replace("%positionSelectKeybind%", displayName);
             }
+            if (content.Contains("%useKeybind%"))
+            {
+                string displayName = InputManager.GetKeyBindDisplayString(InputManager.UseAction);
+                content = content.Replace("%useKeybind%", displayName);
+            }
+            if (content.Contains("%lookKeybind%"))
+            {
+                string displayName = InputManager.GetKeyBindDisplayString(InputManager.LookAction);
+                content = content.Replace("%lookKeybind%", displayName);
+            }
             if (content.Contains("%pissKeybind%"))
             {
                 string displayName = GetKeyDisplayName(Plugin.modSettings.pissKeybind);
