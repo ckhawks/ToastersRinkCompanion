@@ -164,6 +164,7 @@ public static class HubMapDisplay
         // After PrepareColliders, which would put the seats' interaction colliders on Boards.
         HubSeats.Attach(_instance);
         FixMaterials(_instance);
+        HubWater.Attach(_instance);
         PortalDecor.Apply(_instance, portalBays);
         HubTravel.AddHubPortals(portalBays);
         HoloToaster.Attach(_instance);
@@ -541,6 +542,7 @@ public static class HubMapDisplay
         HubMinimap.Detach();
         HubSeats.Detach();
         HubCasino.Detach();
+        HubWater.Detach();
         HubFishing.Detach();
         HubPrompts.Clear();
         HubTravel.ClearHubPortals();
