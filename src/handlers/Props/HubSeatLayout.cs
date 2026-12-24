@@ -46,6 +46,8 @@ public static class HubSeatLayout
         public bool TwoSided;
         /// <summary>Round (a pouf): the sitter faces straight back the way they came.</summary>
         public bool Round;
+        /// <summary>Which way the front is along the object's Blender y: 1 for +y (the builder's furniture), -1 for -y (prop models, which face -Y).</summary>
+        public float FrontY = 1f;
     }
 
     // Longest prefix first: Room_SofaChaise must not be taken for a Room_Sofa.
@@ -81,6 +83,15 @@ public static class HubSeatLayout
             Slots = new[] { Vector2.zero },
             TwoSided = true,
             Round = true,
+        },
+        // The casino's bar stools (assets/casino/bar_stool.fbx): the seat cushion tops out at 0.75, the
+        // low back is at +y, so the sitter faces -y, toward the table the stool was turned to.
+        new Kind
+        {
+            Prefix = "Cas_Stool",
+            SeatHeight = 0.75f,
+            Slots = new[] { new Vector2(0f, -0.03f) },
+            FrontY = -1f,
         },
         new Kind
         {
@@ -190,7 +201,7 @@ public static class HubSeatLayout
     {
         Vector3 f = seat.IsMarker
             ? (seat.Look != null ? seat.Look.position - seat.Root.position : Vector3.forward)
-            : seat.Root.TransformDirection(Local(0f, 1f, 0f));
+            : seat.Root.TransformDirection(Local(0f, seat.Kind.FrontY, 0f));
         f.y = 0f;
         return f.sqrMagnitude > 1e-6f ? f.normalized : Vector3.forward;
     }
