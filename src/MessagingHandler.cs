@@ -118,6 +118,7 @@ public static class MessagingHandler
         ScoreboardStats.ResetHeaders();
         MatchEndPanel.Hide();
         StarPlayerGlow.Cleanup();
+        HubJerseyDisplay.Cleanup();
         PissVisuals.Clear();
         PissHUD.Clear();
         handlers.guns.GunMode.Clear();
@@ -189,6 +190,7 @@ public static class MessagingHandler
             HubToys.RegisterHandlers();
             HubCasino.RegisterHandlers();
             HubFishing.RegisterHandlers();
+            HubJerseyDisplay.RegisterHandlers();
             HubTravel.RegisterHandlers();
 
             // Prop toggles

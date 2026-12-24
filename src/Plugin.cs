@@ -71,6 +71,7 @@ public class Plugin : IPuckPlugin
                 Plugin.Log($"Patching complete: {patchedCount} succeeded, {failedCount} failed.");
                 AIGoalieFilter.Setup();
                 AIGoalieFilter.TryPatchTRLHeadColors(harmony);
+                HubJerseyDisplay.TryPatchTRLJerseys(harmony);
                 Plugin.Log($"Patched methods:");
                 LogAllPatchedMethods();
                 MessagingHandler.Setup();
