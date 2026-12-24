@@ -18,6 +18,8 @@ public static class TravelZones
         public Func<Bounds?> Area;
         public Func<Task<ServerDirectory.Server>> Destination;
         public string Owner;
+        /// <summary>The portal's colour, for the screen effect.</summary>
+        public Color Color = TravelCountdown.DefaultColor;
     }
 
     private static readonly List<Zone> Zones = new();
@@ -93,7 +95,7 @@ public static class TravelZones
             return;
         }
 
-        TravelCountdown.Begin(destination, zone);
+        TravelCountdown.Begin(destination, zone, zone.Color);
     }
 
     public static void Teardown()

@@ -177,6 +177,7 @@ public static class HubTravel
                 return b;
             },
             Destination = () => ServerDirectory.ById(serverId),
+            Color = PortalDecor.TypeColor(entry.Type),
         });
         return true;
     }
@@ -186,12 +187,7 @@ public static class HubTravel
 
     // ------------------------------------------------------------------ /portalfx
 
-    private static void Preview(string effect)
-    {
-        var pick = Enum.GetValues(typeof(TravelEffect)).Cast<TravelEffect>()
-            .FirstOrDefault(e => string.Equals(e.ToString(), effect, StringComparison.OrdinalIgnoreCase));
-        TravelCountdown.Preview(pick);
-    }
+    private static void Preview(string effect) => TravelCountdown.Preview();
 
     public static void Teardown()
     {

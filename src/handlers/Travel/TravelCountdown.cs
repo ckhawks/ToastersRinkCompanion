@@ -12,11 +12,16 @@ public static class TravelCountdown
 {
     public const float Seconds = 5f;
     private const float FlashSeconds = 0.35f;
-    private const float HoldAfterJoinSeconds = 2f;
+    // After the flash the screen stays lit until the game drops us from this server, so it never dims
+    // before the join; if the join doesn't happen, it gives up after the timeout.
+    private const float HoldMinSeconds = 0.5f;
+    private const float HoldTimeoutSeconds = 10f;
+    private const float FadeOutSeconds = 0.6f;
+    private const float PreviewHoldSeconds = 0.8f;
     private const float CancelFadeSeconds = 0.4f;
 
-    /// <summary>The look portals use. /portalfx changes it for this session while we pick one.</summary>
-    public static TravelEffect Effect = TravelEffect.Swirl;
+    /// <summary>The hub portals' default cyan, for countdowns with no portal colour.</summary>
+    public static readonly Color DefaultColor = PortalDecor.TypeColor("");
 
     private enum Stage
     {
@@ -24,6 +29,7 @@ public static class TravelCountdown
         Counting,
         Flashing,
         Holding,
+        FadingOut,
         Cancelling,
     }
 
@@ -44,15 +50,14 @@ public static class TravelCountdown
     /// <summary>Whether this source (a portal zone) started the countdown that is running now.</summary>
     public static bool IsRunningFor(object source) => IsRunning && ReferenceEquals(_source, source);
 
-    public static void Begin(ServerDirectory.Server destination, object source)
+    public static void Begin(ServerDirectory.Server destination, object source, Color color)
     {
-        Start(destination, destination.server_name, false, Effect, source);
+        Start(destination, destination.server_name, false, color, source);
     }
 
-    public static void Preview(TravelEffect effect)
+    public static void Preview()
     {
-        Effect = effect;
-        Start(null, "Example Server", true, effect, null);
+        Start(null, "Example Server", true, DefaultColor, null);
     }
 
     public static void Cancel()
@@ -65,7 +70,7 @@ public static class TravelCountdown
         if (_hint != null) _hint.text = "";
     }
 
-    private static void Start(ServerDirectory.Server destination, string name, bool preview, TravelEffect effect, object source)
+    private static void Start(ServerDirectory.Server destination, string name, bool preview, Color color, object source)
     {
         Clear();
         var ui = GameSingleton<UIManager>.Instance?.RootVisualElement;
@@ -88,7 +93,7 @@ public static class TravelCountdown
         _root.style.overflow = Overflow.Hidden;
         ui.Add(_root);
 
-        _effects = new TravelEffects(effect, _root);
+        _effects = new TravelEffects(color, _root);
 
         var text = new VisualElement { pickingMode = PickingMode.Ignore };
         text.style.position = Position.Absolute;
@@ -104,16 +109,16 @@ public static class TravelCountdown
         _title.style.color = Color.white;
         _title.style.unityTextAlign = TextAnchor.MiddleCenter;
         _title.style.unityTextOutlineWidth = 0.2f;
-        _title.style.unityTextOutlineColor = new Color(0.15f, 0f, 0.3f);
+        _title.style.unityTextOutlineColor = _effects.Shade;
         text.Add(_title);
 
-        _hint = new Label(preview ? $"Preview: {effect}. Nothing will happen at the end." : "Step out to cancel")
+        _hint = new Label(preview ? "Preview. Nothing will happen at the end." : "Step out to cancel")
         {
             pickingMode = PickingMode.Ignore,
         };
         _hint.style.fontSize = 16;
         _hint.style.marginTop = 6;
-        _hint.style.color = new Color(0.9f, 0.85f, 1f);
+        _hint.style.color = Color.Lerp(color, Color.white, 0.75f);
         _hint.style.unityTextAlign = TextAnchor.MiddleCenter;
         text.Add(_hint);
 
@@ -151,8 +156,23 @@ public static class TravelCountdown
                 break;
 
             case Stage.Holding:
-                _effects?.Draw(1f, 1f - _elapsed / HoldAfterJoinSeconds, deltaTime);
-                if (_elapsed >= HoldAfterJoinSeconds) Clear();
+                _effects?.Draw(1f, 1f, deltaTime);
+                bool left = PlayerRegistry.LocalPlayer == null;
+                bool done = _preview
+                    ? _elapsed >= PreviewHoldSeconds
+                    : (_elapsed >= HoldMinSeconds && left) || _elapsed >= HoldTimeoutSeconds;
+                if (done)
+                {
+                    _stage = Stage.FadingOut;
+                    _elapsed = 0f;
+                    if (_title != null) _title.text = "";
+                    if (_hint != null) _hint.text = "";
+                }
+                break;
+
+            case Stage.FadingOut:
+                _effects?.Draw(1f - _elapsed / FadeOutSeconds, 1f - _elapsed / FadeOutSeconds, deltaTime);
+                if (_elapsed >= FadeOutSeconds) Clear();
                 break;
 
             case Stage.Cancelling:
