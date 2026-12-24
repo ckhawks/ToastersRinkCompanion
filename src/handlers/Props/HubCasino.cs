@@ -624,6 +624,16 @@ public static class HubCasino
             card.style.width = small ? 46 : 62;
             card.style.height = small ? 64 : 87;
             card.style.backgroundImage = new StyleBackground(sprite);
+            // A soft shadow just off the card's left edge, falling on the card it overlaps, so fanned cards
+            // read as separate (they blended together in game).
+            var shade = new VisualElement { pickingMode = PickingMode.Ignore };
+            shade.style.position = Position.Absolute;
+            shade.style.left = small ? -7 : -8;
+            shade.style.top = 2;
+            shade.style.bottom = 2;
+            shade.style.width = small ? 7 : 8;
+            shade.style.backgroundImage = new StyleBackground(EdgeShadow());
+            card.Add(shade);
             // Small cards fan out overlapping, so a five-card hand fits its seat; the corner index stays visible.
             card.style.marginRight = small ? -8 : 4;
             return card;
@@ -645,6 +655,23 @@ public static class HubCasino
         GlyphFont.ApplyStarFont(s);
         card.Add(s);
         return card;
+    }
+
+    private static Texture2D _edgeShadow;
+
+    /// <summary>A horizontal fade from clear to dark, drawn once: the card overlap shadow.</summary>
+    private static Texture2D EdgeShadow()
+    {
+        if (_edgeShadow != null) return _edgeShadow;
+        const int w = 16;
+        _edgeShadow = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "CasinoCardShadow" };
+        for (int x = 0; x < w; x++)
+        {
+            float t = x / (float)(w - 1);
+            _edgeShadow.SetPixel(x, 0, new Color(0f, 0f, 0f, 0.55f * t * t));
+        }
+        _edgeShadow.Apply();
+        return _edgeShadow;
     }
 
     public static string SuitGlyph(char suit) => suit switch
