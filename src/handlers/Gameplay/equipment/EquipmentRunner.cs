@@ -31,8 +31,19 @@ public sealed class EquipmentRunner : MonoBehaviour
     private class Held
     {
         public string Item;
-        public FlashlightView Flashlight;
         public bool Local;
+
+        /// <summary>Set for the flashlight; the taser and cuffs are a plain model.</summary>
+        public FlashlightView Flashlight;
+
+        public GameObject Root;
+        public Transform Muzzle;
+
+        public void Destroy()
+        {
+            if (Flashlight != null) Flashlight.Destroy();
+            else if (Root != null) Object.Destroy(Root);
+        }
     }
 
     private readonly Dictionary<ulong, Held> _held = new();
@@ -45,6 +56,7 @@ public sealed class EquipmentRunner : MonoBehaviour
     private void LateUpdate()
     {
         Equipment.Tick();
+        SecurityGearView.Tick();
 
         _seen.Clear();
         ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
@@ -79,8 +91,9 @@ public sealed class EquipmentRunner : MonoBehaviour
             var held = Ensure(key, item.Value.Item, isLocal);
             if (held == null) continue;
 
-            if (!Pose(player, held.Flashlight.Root, isLocal)) continue;
-            held.Flashlight.SetOnIfChanged(item.Value.On);
+            if (!Pose(player, held.Root, isLocal)) continue;
+            held.Flashlight?.SetOnIfChanged(item.Value.On);
+            if (held.Muzzle != null && !player.IsReplay) SecurityGearView.Muzzles[player.OwnerClientId] = held.Muzzle;
         }
 
         _stale.Clear();
@@ -88,8 +101,9 @@ public sealed class EquipmentRunner : MonoBehaviour
             if (!_seen.Contains(kvp.Key)) _stale.Add(kvp.Key);
         foreach (var key in _stale)
         {
-            _held[key].Flashlight?.Destroy();
+            _held[key].Destroy();
             _held.Remove(key);
+            SecurityGearView.Muzzles.Remove(key);
         }
 
         // Sticks that despawned leave dead keys behind.
@@ -108,19 +122,30 @@ public sealed class EquipmentRunner : MonoBehaviour
 
         if (held != null)
         {
-            held.Flashlight?.Destroy();
+            held.Destroy();
             _held.Remove(key);
+            SecurityGearView.Muzzles.Remove(key);
         }
 
-        // The flashlight is the only item so far; anything unknown is drawn as one too, so a newer
-        // server never leaves a player holding nothing.
         held = new Held
         {
             Item = item,
-            Flashlight = FlashlightView.Create(),
             Local = isLocal,
         };
-        held.Flashlight.Root.transform.SetParent(transform, false);
+
+        if (Equipment.IsActionItem(item))
+        {
+            held.Root = SecurityGearView.Build(item, out held.Muzzle);
+        }
+        else
+        {
+            // Anything unknown is drawn as a flashlight, so a newer server never leaves a player
+            // holding nothing.
+            held.Flashlight = FlashlightView.Create();
+            held.Root = held.Flashlight.Root;
+        }
+
+        held.Root.transform.SetParent(transform, false);
         _held[key] = held;
         return held;
     }
@@ -241,7 +266,8 @@ public sealed class EquipmentRunner : MonoBehaviour
 
         _hiddenSticks.Clear();
 
-        foreach (var held in _held.Values) held.Flashlight?.Destroy();
+        foreach (var held in _held.Values) held.Destroy();
         _held.Clear();
+        SecurityGearView.ClearFx();
     }
 }

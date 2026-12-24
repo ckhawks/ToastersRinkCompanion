@@ -33,6 +33,14 @@ public static class Equipment
     public const string Stick = "stick";
     public const string Hands = "hands";
     public const string Flashlight = "flashlight";
+    public const string Taser = "taser";
+    public const string Cuffs = "cuffs";
+
+    /// <summary>Items that act on each click (the server decides what happens) instead of switching on and off.</summary>
+    public static bool IsActionItem(string item)
+    {
+        return item == Taser || item == Cuffs;
+    }
 
     /// <summary>How long your own on/off wins over server state that hasn't caught up yet.</summary>
     private const float PredictionSeconds = 1f;
@@ -100,6 +108,8 @@ public static class Equipment
             case Stick: return "Stick";
             case Hands: return "Empty Hands";
             case Flashlight: return "Flashlight";
+            case Taser: return "Taser";
+            case Cuffs: return "Cuffs";
             default: return item;
         }
     }
@@ -126,6 +136,7 @@ public static class Equipment
     public static void RegisterHandlers()
     {
         JsonMessageRouter.RegisterTypedHandler<StatePayload>(StateMessageType, (_, payload) => ApplyState(payload));
+        SecurityGearView.RegisterHandlers();
     }
 
     private static void ApplyState(StatePayload payload)
@@ -236,7 +247,11 @@ public static class Equipment
             _swallowUse = false;
         }
 
-        if (edge) SetLocalOn(!held.Value.On);
+        if (!edge) return;
+
+        // The taser fires and the cuffs grab or let go; the server says what came of it.
+        if (IsActionItem(held.Value.Item)) Send(UseMessageType, new UsePayload { on = true });
+        else SetLocalOn(!held.Value.On);
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -281,6 +296,7 @@ public static class Equipment
 
         FlashlightModel.Teardown();
         FlashlightView.TeardownShared();
+        SecurityGearView.Teardown();
     }
 
     /// <summary>
