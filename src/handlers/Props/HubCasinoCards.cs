@@ -20,8 +20,11 @@ public static class HubCasinoCards
     /// <summary>A card on the felt, a little over real size so it reads from a stool.</summary>
     private const float CardW = 0.11f;
     private const float CardH = 0.154f;
-    /// <summary>Above the chip stacks' base: the felt is padded, and cards flush with it were hidden (seen in game 2026-12-24).</summary>
-    private const float Lift = 0.025f;
+    /// <summary>
+    /// Above the chip stacks' base, which is the felt. 2.5 cm looked like floating in game (2026-12-24); the
+    /// table's collider is 2 cm over the felt, so it can't be used to find it.
+    /// </summary>
+    private const float Lift = 0.007f;
 
     private class Spot
     {

@@ -244,7 +244,21 @@ public static class HubCasino
             Leave();
             return;
         }
-        if (keyboard != null) CheckKeys(keyboard);
+        // Holding right mouse looks around, as it does off the table: the game gets its input back (its free look
+        // is on that button) until it's let go.
+        var mouse = Mouse.current;
+        bool look = mouse != null && mouse.rightButton.isPressed;
+        if (look && _captured)
+        {
+            ModInputCapture.Release(typeof(HubCasino));
+            _captured = false;
+        }
+        else if (!look && !_captured)
+        {
+            ModInputCapture.Acquire(typeof(HubCasino));
+            _captured = true;
+        }
+        if (keyboard != null && !look) CheckKeys(keyboard);
         if (_notice != null && Time.unscaledTime > _noticeUntil)
         {
             _notice = null;
@@ -370,7 +384,7 @@ public static class HubCasino
         p.style.paddingLeft = 14;
         p.style.paddingRight = 14;
         p.style.backgroundColor = new Color(0f, 0f, 0f, 0.62f);
-        Round(p, 16);
+        Round(p, 3);
         return p;
     }
 
@@ -725,7 +739,7 @@ public static class HubCasino
         p.style.paddingRight = 20;
         p.style.marginLeft = 6;
         p.style.marginRight = 6;
-        Round(p, 18);
+        Round(p, 3);
         Color bg = main ? Gold : new Color(0.07f, 0.07f, 0.07f, 0.85f);
         Color hover = main ? new Color(1f, 0.86f, 0.5f) : new Color(0.2f, 0.2f, 0.2f, 0.92f);
         p.style.backgroundColor = bg;
@@ -739,7 +753,7 @@ public static class HubCasino
         cap.style.alignItems = Align.Center;
         cap.style.justifyContent = Justify.Center;
         cap.style.backgroundColor = main ? MainText : new Color(0.95f, 0.95f, 0.95f);
-        Round(cap, 6);
+        Round(cap, 2);
         var k = Text(key, 12, main ? Gold : MainText);
         k.style.unityFontStyleAndWeight = FontStyle.Bold;
         k.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -1032,8 +1046,8 @@ public static class HubCasino
             shade.style.position = Position.Absolute;
             float sw = Mathf.Max(6f, width * 0.12f);
             shade.style.left = -sw;
-            shade.style.top = 2;
-            shade.style.bottom = 2;
+            shade.style.top = 0;
+            shade.style.bottom = 0;
             shade.style.width = sw;
             shade.style.backgroundImage = new StyleBackground(EdgeShadow());
             card.Add(shade);
@@ -1137,16 +1151,31 @@ public static class HubCasino
     private static Texture2D _edgeShadow;
 
     /// <summary>A horizontal fade from clear to dark, drawn once: the card overlap shadow.</summary>
+    /// <summary>
+    /// The shadow a card casts to its left, as tall as the card: falls off with distance from the card's outline,
+    /// rounded corners included, so it tapers at the top and bottom like the card does instead of ending square.
+    /// </summary>
     private static Texture2D EdgeShadow()
     {
         if (_edgeShadow != null) return _edgeShadow;
-        const int w = 16;
-        _edgeShadow = new Texture2D(w, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "CasinoCardShadow" };
-        for (int x = 0; x < w; x++)
-        {
-            float t = x / (float)(w - 1);
-            _edgeShadow.SetPixel(x, 0, new Color(0f, 0f, 0f, 0.55f * t * t));
-        }
+        // Matches Card(): shadow 0.12 of the width, height 1.4 widths, corner radius 0.07 widths.
+        const int w = 24;
+        const int h = 280;
+        const float corner = w / 0.12f * 0.07f;
+        _edgeShadow = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "CasinoCardShadow" };
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float px = x + 0.5f;
+                float py = y + 0.5f;
+                // Distance from the card's left edge, which starts at x = w, rounding at its corners.
+                float d;
+                if (py < corner) d = Vector2.Distance(new Vector2(px, py), new Vector2(w + corner, corner)) - corner;
+                else if (py > h - corner) d = Vector2.Distance(new Vector2(px, py), new Vector2(w + corner, h - corner)) - corner;
+                else d = w - px;
+                float t = Mathf.Clamp01(1f - d / w);
+                _edgeShadow.SetPixel(x, y, new Color(0f, 0f, 0f, 0.55f * t * t));
+            }
         _edgeShadow.Apply();
         return _edgeShadow;
     }
@@ -1245,7 +1274,7 @@ public static class HubCasino
         b.style.paddingRight = small ? 10 : 16;
         b.style.paddingTop = 0;
         b.style.paddingBottom = 0;
-        Round(b, 6);
+        Round(b, 3);
 
         Color bg, hover, fg, edge;
         switch (look)
@@ -1316,7 +1345,7 @@ public static class HubCasino
         b.style.backgroundColor = face;
         b.style.color = value <= 10 ? MainText : Color.white;
         UIHelpers.SetBorder(b, 3, new Color(1f, 1f, 1f, 0.55f));
-        Round(b, 20);
+        Round(b, 3);
         if (!ok) b.style.opacity = 0.35f;
         b.SetEnabled(ok);
         return b;

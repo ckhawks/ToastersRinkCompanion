@@ -90,7 +90,8 @@ public static class HubSeatLayout
         {
             Prefix = "Cas_Stool",
             SeatHeight = 0.75f,
-            Slots = new[] { new Vector2(0f, -0.03f) },
+            // Toward the back of the seat (its front is -y): from the middle the folded legs reached into the table rail and the sitter looked to be sliding off (in game 2026-12-24).
+            Slots = new[] { new Vector2(0f, 0.09f) },
             FrontY = -1f,
         },
         new Kind
