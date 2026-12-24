@@ -141,9 +141,21 @@ public static class SecurityGearModels
 
             foreach (var filter in prototype.Root.GetComponentsInChildren<MeshFilter>(true))
                 if (filter.sharedMesh != null) Object.Destroy(filter.sharedMesh);
+            var textures = new HashSet<Texture>();
             foreach (var renderer in prototype.Root.GetComponentsInChildren<MeshRenderer>(true))
             foreach (var material in renderer.sharedMaterials)
-                if (material != null) Object.Destroy(material);
+            {
+                if (material == null) continue;
+                foreach (string property in material.GetTexturePropertyNames())
+                {
+                    var texture = material.GetTexture(property);
+                    if (texture != null) textures.Add(texture);
+                }
+
+                Object.Destroy(material);
+            }
+
+            foreach (var texture in textures) Object.Destroy(texture);
             Object.Destroy(prototype.Root);
         }
 

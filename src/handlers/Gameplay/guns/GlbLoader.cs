@@ -13,8 +13,9 @@ namespace ToastersRinkCompanion.handlers.guns;
 /// exports, so adding a gun needs no Unity project or asset bundle build.
 ///
 /// Supports what those exports use and nothing more: a node hierarchy with TRS
-/// transforms, triangle primitives with POSITION / NORMAL, and flat PBR material colours.
-/// Textures, skins, morph targets, animations and sparse accessors are ignored.
+/// transforms, triangle primitives with POSITION / NORMAL / TEXCOORD_0, PBR material colours,
+/// and base colour and emissive textures embedded in the file (PNG or JPEG). Skins, morph
+/// targets, animations and sparse accessors are ignored.
 ///
 /// Every primitive is baked into model space and merged into one mesh per material, so a
 /// 60-part gun becomes a handful of draw calls. One named node (and its children) can be
@@ -89,6 +90,7 @@ public static class GlbLoader
     {
         public readonly List<Vector3> Positions = new();
         public readonly List<Vector3> Normals = new();
+        public readonly List<Vector2> UVs = new();
         public readonly List<int> Indices = new();
     }
 
@@ -157,6 +159,9 @@ public static class GlbLoader
             Visit(json, bytes, binOffset, nodes, meshes, i, Matrix4x4.identity, GroupMain, batches, markers, walk);
         }
 
+        // Decoded once per file however many materials share an image.
+        var textures = new Dictionary<int, Texture2D>();
+
         var root = new GameObject("GunModel");
         root.SetActive(false);
 
@@ -210,6 +215,7 @@ public static class GlbLoader
             if (batch.Positions.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(batch.Positions);
             mesh.SetNormals(batch.Normals);
+            mesh.SetUVs(0, batch.UVs);
             mesh.SetTriangles(batch.Indices, 0);
             mesh.RecalculateBounds();
 
@@ -232,7 +238,8 @@ public static class GlbLoader
 
             int material = kvp.Key.Material;
             var renderer = piece.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = BuildMaterial(shader, material >= 0 && material < materials.Count ? materials[material] : null);
+            renderer.sharedMaterial = BuildMaterial(shader, material >= 0 && material < materials.Count ? materials[material] : null,
+                json, bytes, binOffset, textures);
             renderer.shadowCastingMode = ShadowCastingMode.On;
         }
 
@@ -349,6 +356,7 @@ public static class GlbLoader
 
         float[] positions = ReadFloats(json, bytes, binOffset, (int)attributes["POSITION"], 3);
         float[] normals = attributes["NORMAL"] != null ? ReadFloats(json, bytes, binOffset, (int)attributes["NORMAL"], 3) : null;
+        float[] uvs = attributes["TEXCOORD_0"] != null ? ReadFloats(json, bytes, binOffset, (int)attributes["TEXCOORD_0"], 2) : null;
 
         int vertexCount = positions.Length / 3;
         int baseVertex = batch.Positions.Count;
@@ -371,6 +379,9 @@ public static class GlbLoader
             {
                 batch.Normals.Add(Vector3.up);
             }
+
+            // glTF puts V = 0 at the top of the image, Unity at the bottom.
+            batch.UVs.Add(uvs != null ? new Vector2(uvs[v * 2], 1f - uvs[v * 2 + 1]) : Vector2.zero);
         }
 
         int[] indices;
@@ -452,7 +463,8 @@ public static class GlbLoader
         return result;
     }
 
-    private static Material BuildMaterial(Shader shader, JToken source)
+    private static Material BuildMaterial(Shader shader, JToken source, JObject json, byte[] bytes, int binOffset,
+        Dictionary<int, Texture2D> textures)
     {
         var material = new Material(shader);
         if ((string)source?["name"] is string name) material.name = name;
@@ -468,6 +480,15 @@ public static class GlbLoader
             {
                 // glTF colour factors are linear; Material.SetColor expects sRGB.
                 color = new Color((float)c[0], (float)c[1], (float)c[2], 1f).gamma;
+            }
+
+            // A texture is multiplied by the factor, which glTF defaults to white.
+            var baseMap = TextureFor(pbr["baseColorTexture"], json, bytes, binOffset, textures);
+            if (baseMap != null)
+            {
+                if (pbr["baseColorFactor"] == null) color = Color.white;
+                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", baseMap);
+                if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", baseMap);
             }
 
             if (pbr["metallicFactor"] != null) metallic = (float)pbr["metallicFactor"];
@@ -489,9 +510,48 @@ public static class GlbLoader
                 material.EnableKeyword("_EMISSION");
                 material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 material.SetColor("_EmissionColor", emission);
+
+                var emissionMap = TextureFor(source["emissiveTexture"], json, bytes, binOffset, textures);
+                if (emissionMap != null && material.HasProperty("_EmissionMap")) material.SetTexture("_EmissionMap", emissionMap);
             }
         }
 
         return material;
+    }
+
+    /// <summary>The image a material's texture reference points at, decoded from the file's binary chunk. Null if there is none.</summary>
+    private static Texture2D TextureFor(JToken textureInfo, JObject json, byte[] bytes, int binOffset, Dictionary<int, Texture2D> textures)
+    {
+        if (textureInfo?["index"] == null) return null;
+
+        var texture = json["textures"]?[(int)textureInfo["index"]];
+        if (texture?["source"] == null) return null;
+
+        int imageIndex = (int)texture["source"];
+        if (textures.TryGetValue(imageIndex, out var cached)) return cached;
+
+        var image = json["images"]?[imageIndex];
+        if (image?["bufferView"] == null) return null;
+
+        var view = json["bufferViews"][(int)image["bufferView"]];
+        int start = binOffset + ((int?)view["byteOffset"] ?? 0);
+        int length = (int)view["byteLength"];
+        var data = new byte[length];
+        Buffer.BlockCopy(bytes, start, data, 0, length);
+
+        var result = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = (string)image["name"] ?? $"glb_image{imageIndex}" };
+        if (!result.LoadImage(data))
+        {
+            UnityEngine.Object.Destroy(result);
+            result = null;
+        }
+        else
+        {
+            result.wrapMode = TextureWrapMode.Clamp;
+            result.anisoLevel = 4;
+        }
+
+        textures[imageIndex] = result;
+        return result;
     }
 }

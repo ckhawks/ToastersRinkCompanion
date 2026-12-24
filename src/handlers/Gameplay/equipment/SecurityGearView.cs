@@ -42,7 +42,8 @@ public static class SecurityGearView
     private const float WireMaxSag = 0.4f;
 
     private static readonly Color WireColor = new(0.8f, 0.45f, 0.25f);
-    private static readonly Color DisplayReady = new(0.1f, 0.9f, 0.3f);
+    /// <summary>Tints over the display's readout picture: as drawn when ready, amber while recharging.</summary>
+    private static readonly Color DisplayReady = Color.white;
     private static readonly Color DisplayCharging = new(1f, 0.6f, 0.05f);
 
     [Serializable]
@@ -136,7 +137,7 @@ public static class SecurityGearView
         private void SetDisplay(Color color)
         {
             if (_display.HasProperty("_BaseColor")) _display.SetColor("_BaseColor", color);
-            if (_display.HasProperty("_EmissionColor")) _display.SetColor("_EmissionColor", color * 3f);
+            if (_display.HasProperty("_EmissionColor")) _display.SetColor("_EmissionColor", color);
         }
 
         public void Destroy()
