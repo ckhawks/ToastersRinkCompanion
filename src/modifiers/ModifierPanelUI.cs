@@ -209,17 +209,19 @@ public static class ModifierPanelUI
         _panel.Add(_contentArea);
 
         // Register built-in tabs
-        // Actions, Modifiers and Collectibles are hockey features; other modes don't have them.
+        // Modifiers are hockey's alone; Actions and Collectibles come with the kits hockey shares with
+        // the hub. The Admin tab shows on every mode.
         bool hockey = MessagingHandler.IsHockey;
+        bool hockeyKits = MessagingHandler.HasHockeyKits;
         RegisterTab("Home", HomeTab.BuildContent);
-        if (hockey) RegisterTab("Actions", TrainingTab.BuildContent);
+        if (hockeyKits) RegisterTab("Actions", TrainingTab.BuildContent);
         if (hockey) RegisterTab("Modifiers", ModifierListTab.BuildContent);
         RegisterTab("Players", PlayersTab.BuildContent);
         if (ModifierRegistry.IsAdmin)
             RegisterTab("Admin", AdminTab.BuildContent);
         RegisterTab("Servers", ServersTab.BuildContent);
         RegisterTab("Donors", DonorsTab.BuildContent);
-        if (hockey) RegisterTab("Collectibles", ToastersRinkCompanion.collectibles.CollectiblesTab.BuildContent);
+        if (hockeyKits) RegisterTab("Collectibles", ToastersRinkCompanion.collectibles.CollectiblesTab.BuildContent);
         RegisterTab("Feedback", FeedbackTab.BuildContent);
         RegisterTab("Settings", SettingsTab.BuildContent);
         // Map lighting knobs; only with lightingDebug set by hand in the settings file.

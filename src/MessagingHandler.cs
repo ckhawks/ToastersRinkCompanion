@@ -23,11 +23,14 @@ public static class MessagingHandler
     public static string serverVersion = "";
     public static string serverFlavor = "";
 
-    /// <summary>The server's game-mode module ("hockey", "arena"). Empty before the greeting.</summary>
+    /// <summary>The server's mode ("hockey", "arena", "festival", "hub"). Empty before the greeting.</summary>
     public static string module = "";
 
-    /// <summary>Hockey, or a server too old to say which module it runs.</summary>
+    /// <summary>Hockey, or a server too old to say which mode it runs.</summary>
     public static bool IsHockey => string.IsNullOrEmpty(module) || module == "hockey";
+
+    /// <summary>Hockey or the hub: the modes with the economy, the training and warmup actions and the meme board.</summary>
+    public static bool HasHockeyKits => IsHockey || module == "hub";
     public static bool serverCompTweaksEnabled = false;
     public static bool serverIsNoob = false;
 
