@@ -131,13 +131,13 @@ public class TravelEffects
     {
         // Somewhere in the outer band of the screen.
         float angle = (float)_random.NextDouble() * Mathf.PI * 2f;
-        float radius = Mathf.Lerp(0.35f, 0.55f, (float)_random.NextDouble());
+        float radius = Mathf.Lerp(0.22f, 0.48f, (float)_random.NextDouble());
         Vector2 position = new(w * 0.5f + Mathf.Cos(angle) * w * radius, h * 0.5f + Mathf.Sin(angle) * h * radius);
 
         var element = new VisualElement { pickingMode = PickingMode.Ignore };
         element.style.position = Position.Absolute;
         element.style.backgroundImage = new StyleBackground(Dot());
-        element.style.unityBackgroundImageTintColor = Color.Lerp(_color, Color.white, 0.25f + 0.5f * (float)_random.NextDouble());
+        element.style.unityBackgroundImageTintColor = Color.Lerp(_color, Color.white, 0.55f + 0.45f * (float)_random.NextDouble());
         element.style.opacity = 0f;
         _sparkleLayer.Add(element);
 
@@ -147,7 +147,7 @@ public class TravelEffects
             Position = position,
             Velocity = new Vector2(((float)_random.NextDouble() - 0.5f) * 30f, -10f - 30f * (float)_random.NextDouble()),
             Life = Mathf.Lerp(1.2f, 2.4f, (float)_random.NextDouble()),
-            Size = Mathf.Lerp(8f, 22f, (float)_random.NextDouble()) * h / 1080f,
+            Size = Mathf.Lerp(18f, 46f, (float)_random.NextDouble()) * h / 1080f,
             Twinkle = (float)_random.NextDouble() * 10f,
         });
     }
@@ -176,15 +176,20 @@ public class TravelEffects
         return _vignette;
     }
 
-    /// <summary>A soft round dot with a bright core.</summary>
+    /// <summary>A four-point glint: a bright core, a soft halo and thin rays along the axes.</summary>
     private static Texture2D Dot()
     {
         if (_dot != null) return _dot;
-        _dot = Radial(64, (r, _, _) =>
+        _dot = Radial(64, (r, x, y) =>
         {
-            float core = Mathf.Clamp01(1f - r / 0.12f);
-            float halo = Mathf.Clamp01(1f - r / 0.5f);
-            return Mathf.Max(core, halo * halo * 0.6f);
+            float core = Mathf.Clamp01(1f - r / 0.1f);
+            float halo = Mathf.Clamp01(1f - r / 0.3f);
+            float ax = Mathf.Abs(x);
+            float ay = Mathf.Abs(y);
+            float rays = Mathf.Max(
+                Mathf.Exp(-ax / 0.015f) * Mathf.Clamp01(1f - ay / 0.5f),
+                Mathf.Exp(-ay / 0.015f) * Mathf.Clamp01(1f - ax / 0.5f));
+            return Mathf.Max(core, Mathf.Max(halo * halo * 0.5f, rays));
         });
         return _dot;
     }
