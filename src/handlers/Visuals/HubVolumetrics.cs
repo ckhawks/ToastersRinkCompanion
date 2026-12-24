@@ -53,8 +53,10 @@ public static class HubVolumetrics
         _fog.scattering.Override(0.6f);
         _fog.tint.Override(new Color(0.93f, 0.96f, 1f));
         _fog.enableAdditionalLightsContribution.Override(false);
-        _fog.maxSteps.Override(64);
-        _fog.blurIterations.Override(2);
+        // Fewer ray-march steps and one blur pass: the hub hall's beams are broad, and 64 steps cost too
+        // much frame time across a whole hall.
+        _fog.maxSteps.Override(32);
+        _fog.blurIterations.Override(1);
         Status = "on";
         return true;
     }

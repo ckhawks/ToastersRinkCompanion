@@ -16,6 +16,7 @@ namespace ToastersRinkCompanion.handlers;
 /// - the level's realtime lights are off and the ambient light is a sky-to-floor gradient, so the
 ///   hall's own sun and lamps light it, with a light distance haze. The level's board collider is off,
 ///   as on the server.
+/// - the level's reverb zone (the hangar echo) grows to cover the whole hall.
 /// An empty name puts everything back.
 ///
 /// A map with a FEAT_KeepHangar marker (the festival world) sits inside the level's own hangar instead
@@ -34,8 +35,14 @@ public static class HubMapDisplay
     public class MapPayload
     {
         public string name;
-        public bool wideSync;
+        public float dayLength;
+        public float dayPhase;
+        public string[] portals;
     }
+
+    // The portal hall's servers, in the order Suite sorted them; a change rebuilds the shown hall.
+    private static List<PortalLayout.Entry> _portals = new();
+    private static string _portalsKey = "";
 
     // Children of Level Default that the hall replaces outright.
     private static readonly string[] HiddenLevelParts =
@@ -46,6 +53,14 @@ public static class HubMapDisplay
         "Banners",
         "Sounds",
         "Lights",
+    };
+
+    // Anywhere in the level, for maps with their own lighting (the festival world): the music speakers
+    // and scoreboards hang in mid-air once the hangar is gone.
+    private static readonly string[] HiddenAnywhereOwnLighting =
+    {
+        "Speaker",
+        "Scoreboard",
     };
 
     // Parts of the level's Rink that go; the ice, markings and logo stay.
@@ -61,7 +76,14 @@ public static class HubMapDisplay
     private static readonly List<Renderer> _hiddenRenderers = new();
     private static readonly List<Collider> _disabledColliders = new();
     private static readonly List<Light> _disabledLights = new();
+    private static readonly List<(Renderer renderer, int index)> _unlightmapped = new();
     private static AmbientState? _savedAmbient;
+
+    // The level's Sounds/Audio Reverb Zone (the hangar echo): a 50 m sphere at the rink's centre, which
+    // leaves the hall's ends and side rooms dry. Grown to the whole hall while it is shown.
+    private static AudioReverbZone _reverbZone;
+    private static float _reverbMin;
+    private static float _reverbMax;
 
     private struct AmbientState
     {
@@ -75,13 +97,37 @@ public static class HubMapDisplay
         public FogMode FogMode;
         public Color FogColor;
         public float FogDensity;
+        public Material Skybox;
+        public float Reflection;
     }
+
+    // The darkened copy of the level's skybox while a map with its own lighting is shown.
+    private static Material _nightSky;
 
     public static void RegisterHandlers()
     {
         JsonMessageRouter.RegisterTypedHandler<MapPayload>(MessageType, (_, payload) =>
         {
-            net.WideSyncClient.OnServerRange(payload.wideSync);
+            // Lets the server send this client chunked positions (net/ChunkSync). Only claimed if the patches work.
+            if (net.ChunkSync.SelfTestPassed)
+                JsonMessageRouter.SendMessage(net.ChunkSync.CapableMessageType, 0, new { });
+            DayNight.Set(payload.dayLength, payload.dayPhase);
+            string key = payload.portals == null ? "" : string.Join("|", payload.portals);
+            if (key != _portalsKey)
+            {
+                _portalsKey = key;
+                _portals = new List<PortalLayout.Entry>();
+                if (payload.portals != null)
+                {
+                    foreach (var line in payload.portals)
+                    {
+                        var entry = PortalLayout.Entry.Parse(line);
+                        if (entry != null) _portals.Add(entry);
+                    }
+                }
+                // Rebuild a hall that is already up, so its gallery matches the new list.
+                if (_instance != null) _shown = "";
+            }
             Show(payload.name);
         });
     }
@@ -109,20 +155,40 @@ public static class HubMapDisplay
         }
 
         _instance = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
+        // Grow the portal gallery before colliders and materials are prepared, so the clones get both.
+        var portalBays = PortalLayout.Apply(_instance, _portals);
         bool keepHangar = _instance.GetComponentsInChildren<Transform>(true).Any(t => t.name == "FEAT_KeepHangar");
         // A map with its own lighting (the festival world: Toaster DJ does its night look) gets no hall
         // lighting, fog or HUB label; the level's hangar is still hidden unless it is also kept.
         bool ownLighting = keepHangar || _instance.GetComponentsInChildren<Transform>(true).Any(t => t.name == "FEAT_OwnLighting");
         PrepareColliders(_instance);
+        // After PrepareColliders, which would put the seats' interaction colliders on Boards.
+        HubSeats.Attach(_instance);
         FixMaterials(_instance);
-        HideLevel(keepHangar);
-        if (!ownLighting)
+        PortalDecor.Apply(_instance, portalBays);
+        HoloToaster.Attach(_instance);
+        HideLevel(keepHangar, ownLighting);
+        if (!ownLighting) SetLighting();
+        else
         {
-            SetLighting();
-            SetFog();
+            SetNight();
+            DropLevelLightmaps();
         }
+        MapMotion.Attach(_instance);
+        HubToys.Attach(_instance);
+        CursorRelock.Attach(_instance);
+        MemePlacement.Set(FindChild("FEAT_meme"), FindChild("FEAT_meme_facing"));
+        MemeDisplay.ApplyPlacement();
+        if (!ownLighting) SetFog();
+        if (!ownLighting) ExpandReverb();
+        if (!ownLighting) DayNight.Attach(_instance);
+        else MapLighting.Attach(_instance);
         _shown = name;
+        if (!ownLighting) HubMinimap.Attach(_instance, portalBays);
         HubHud.Apply(!ownLighting);
+        HubPuckSilhouette.Refresh();
+        // TODO: a hub/festival MOTD of its own in place of none.
+        MOTDUI.Hide();
         Plugin.Log($"Hub map '{name}' shown; hid {_hiddenRenderers.Count} level renderers.");
     }
 
@@ -146,7 +212,11 @@ public static class HubMapDisplay
         foreach (var collider in hall.GetComponentsInChildren<Collider>(true))
         {
             bool isIce = collider.gameObject.name.StartsWith("COL_Ice", StringComparison.OrdinalIgnoreCase);
-            int layer = isIce ? ice : boards;
+            // COL_PuckWall: stops pucks, not players (the game's Goal Frame layer), like the server.
+            bool puckWall = collider.gameObject.name.StartsWith("COL_PuckWall", StringComparison.OrdinalIgnoreCase);
+            // COL_PlayerWall: stops players, not pucks (the game's Zone layer), like the server.
+            bool playerWall = collider.gameObject.name.StartsWith("COL_PlayerWall", StringComparison.OrdinalIgnoreCase);
+            int layer = isIce ? ice : puckWall ? LayerMask.NameToLayer("Goal Frame") : playerWall ? LayerMask.NameToLayer("Zone") : boards;
             if (layer >= 0) collider.gameObject.layer = layer;
 
             var source = isIce ? levelIce : levelBoards;
@@ -178,6 +248,8 @@ public static class HubMapDisplay
                 // Matte surfaces were built without environment reflections; keep it that way.
                 if (mat.HasProperty("_EnvironmentReflections") && mat.GetFloat("_EnvironmentReflections") < 0.5f)
                     mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                if (mat.HasProperty("_SpecularHighlights") && mat.GetFloat("_SpecularHighlights") < 0.5f)
+                    mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
 
                 if (mat.HasProperty("_EmissionColor") && mat.GetColor("_EmissionColor").maxColorComponent > 0.001f)
                 {
@@ -188,9 +260,24 @@ public static class HubMapDisplay
         }
     }
 
-    private static void HideLevel(bool keepHangar)
+    private static void HideLevel(bool keepHangar, bool ownLighting)
     {
         var level = GameObject.Find("Level Default");
+        if (ownLighting)
+        {
+            // Anywhere in the scene, not only the level: the speakers aren't all under it.
+            foreach (var renderer in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!renderer.enabled || renderer.transform.IsChildOf(_instance.transform)) continue;
+                for (var t = renderer.transform; t != null; t = t.parent)
+                {
+                    if (!HiddenAnywhereOwnLighting.Any(p => t.name.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                    renderer.enabled = false;
+                    _hiddenRenderers.Add(renderer);
+                    break;
+                }
+            }
+        }
         if (level != null)
         {
             foreach (Transform child in level.transform)
@@ -205,6 +292,13 @@ public static class HubMapDisplay
                 else if (HiddenLevelParts.Any(p => child.name.StartsWith(p, StringComparison.Ordinal)))
                 {
                     Hide(child.gameObject);
+                    // As on the server: their colliders would stand invisibly in the hall's rooms.
+                    foreach (var collider in child.GetComponentsInChildren<Collider>(true))
+                    {
+                        if (!collider.enabled) continue;
+                        collider.enabled = false;
+                        _disabledColliders.Add(collider);
+                    }
                 }
                 else if (child.name == "Rink")
                 {
@@ -257,7 +351,7 @@ public static class HubMapDisplay
     /// A sky-to-floor ambient gradient instead of the level's flat grey, so faces read by direction, and
     /// a light distance haze. Real volumetric fog (Toaster DJ's stack) is not wired in yet.
     /// </summary>
-    private static void SetLighting()
+    private static void SaveAmbient()
     {
         _savedAmbient ??= new AmbientState
         {
@@ -271,11 +365,18 @@ public static class HubMapDisplay
             FogMode = RenderSettings.fogMode,
             FogColor = RenderSettings.fogColor,
             FogDensity = RenderSettings.fogDensity,
+            Skybox = RenderSettings.skybox,
+            Reflection = RenderSettings.reflectionIntensity,
         };
+    }
+
+    private static void SetLighting()
+    {
+        SaveAmbient();
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.68f, 0.76f);
-        RenderSettings.ambientEquatorColor = new Color(0.47f, 0.48f, 0.5f);
-        RenderSettings.ambientGroundColor = new Color(0.27f, 0.27f, 0.29f);
+        RenderSettings.ambientSkyColor = new Color(0.78f, 0.82f, 0.9f);
+        RenderSettings.ambientEquatorColor = new Color(0.6f, 0.6f, 0.62f);
+        RenderSettings.ambientGroundColor = new Color(0.36f, 0.36f, 0.38f);
         RenderSettings.ambientIntensity = 1f;
 
         // A light neutral haze, so the far end of the hall and the sun beams sit in air.
@@ -283,6 +384,57 @@ public static class HubMapDisplay
         RenderSettings.fogMode = FogMode.ExponentialSquared;
         RenderSettings.fogColor = new Color(0.56f, 0.59f, 0.64f);
         RenderSettings.fogDensity = 0.011f;
+    }
+
+    /// <summary>
+    /// The level's ice and markings carry baked daylight in their lightmaps, which glares in a night map.
+    /// Off the lightmap they are lit like everything else: the map's lights and ambient.
+    /// </summary>
+    private static void DropLevelLightmaps()
+    {
+        var level = GameObject.Find("Level Default");
+        if (level == null) return;
+        foreach (var renderer in level.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!renderer.enabled || renderer.lightmapIndex < 0 || renderer.lightmapIndex >= 0xFFFE) continue;
+            _unlightmapped.Add((renderer, renderer.lightmapIndex));
+            renderer.lightmapIndex = -1;
+        }
+    }
+
+    /// <summary>
+    /// Night for a map with its own lighting (the festival world): black sky, dim blue ambient, little
+    /// reflection and a dark haze, set on every show, so whatever the last server left (the hub's
+    /// daylight, its day/night cycle) doesn't carry over. The map's own lamps and moon do the rest;
+    /// Toaster DJ may darken the fog further for its show.
+    /// </summary>
+    private static void SetNight()
+    {
+        SaveAmbient();
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        // Low: indoors (in the hangar's moon shadow) this is all there is besides the show. Outdoors the
+        // moon and the lamps light the walk.
+        RenderSettings.ambientSkyColor = new Color(0.04f, 0.045f, 0.07f);
+        RenderSettings.ambientEquatorColor = new Color(0.026f, 0.028f, 0.037f);
+        RenderSettings.ambientGroundColor = new Color(0.012f, 0.012f, 0.015f);
+        RenderSettings.ambientIntensity = 1f;
+        RenderSettings.reflectionIntensity = 0.2f;
+
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogColor = new Color(0.012f, 0.014f, 0.022f);
+        RenderSettings.fogDensity = 0.006f;
+
+        var day = _savedAmbient.Value.Skybox;
+        if (day != null && _nightSky == null)
+        {
+            _nightSky = new Material(day);
+            if (_nightSky.HasProperty("_Exposure")) _nightSky.SetFloat("_Exposure", 0f);
+            if (_nightSky.HasProperty("_SunSize")) _nightSky.SetFloat("_SunSize", 0f);
+            if (_nightSky.HasProperty("_SkyTint")) _nightSky.SetColor("_SkyTint", Color.black);
+            if (_nightSky.HasProperty("_GroundColor")) _nightSky.SetColor("_GroundColor", Color.black);
+        }
+        if (_nightSky != null) RenderSettings.skybox = _nightSky;
     }
 
     /// <summary>
@@ -302,6 +454,51 @@ public static class HubMapDisplay
         RenderSettings.fogDensity = 0.004f;
     }
 
+    /// <summary>
+    /// Grows the level's reverb zone to reach the hall's farthest corner, full reverb all the way out
+    /// (the level has min and max distance both 50 m, a hard edge). The hall's colliders give its extent;
+    /// renderers would take in the sky and the sun.
+    /// </summary>
+    private static void ExpandReverb()
+    {
+        var level = GameObject.Find("Level Default");
+        var zone = level != null ? level.GetComponentInChildren<AudioReverbZone>(true) : null;
+        if (zone == null)
+        {
+            Plugin.Log("Hub map: no reverb zone in the level; the hall keeps the level's echo area.");
+            return;
+        }
+
+        bool any = false;
+        var extent = new Bounds();
+        foreach (var collider in _instance.GetComponentsInChildren<Collider>(true))
+        {
+            if (!any) extent = collider.bounds;
+            else extent.Encapsulate(collider.bounds);
+            any = true;
+        }
+        if (!any) return;
+
+        var centre = zone.transform.position;
+        float reach = 0f;
+        for (int i = 0; i < 8; i++)
+        {
+            var corner = new Vector3(
+                (i & 1) == 0 ? extent.min.x : extent.max.x,
+                (i & 2) == 0 ? extent.min.y : extent.max.y,
+                (i & 4) == 0 ? extent.min.z : extent.max.z);
+            reach = Mathf.Max(reach, Vector3.Distance(centre, corner));
+        }
+        // A little past the walls, and never smaller than the level's own zone.
+        reach = Mathf.Max(reach + 5f, zone.maxDistance);
+
+        _reverbZone = zone;
+        _reverbMin = zone.minDistance;
+        _reverbMax = zone.maxDistance;
+        zone.maxDistance = reach;
+        zone.minDistance = reach;
+    }
+
     private static void Hide(GameObject root)
     {
         foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
@@ -312,12 +509,21 @@ public static class HubMapDisplay
         }
     }
 
+    private static Transform FindChild(string name)
+    {
+        if (_instance == null) return null;
+        return _instance.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
+    }
+
     /// <summary>Whether a hub hall is on screen.</summary>
     public static bool IsShown => _instance != null;
 
     public static void Clear()
     {
+        HubMinimap.Detach();
+        HubSeats.Detach();
         HubVolumetrics.Disable();
+        MapLighting.Detach();
         if (_instance != null) UnityEngine.Object.Destroy(_instance);
         _instance = null;
         _shown = "";
@@ -334,6 +540,17 @@ public static class HubMapDisplay
             if (light != null) light.enabled = true;
         _disabledLights.Clear();
 
+        foreach (var (renderer, index) in _unlightmapped)
+            if (renderer != null) renderer.lightmapIndex = index;
+        _unlightmapped.Clear();
+
+        if (_reverbZone != null)
+        {
+            _reverbZone.minDistance = _reverbMin;
+            _reverbZone.maxDistance = _reverbMax;
+        }
+        _reverbZone = null;
+
         if (_savedAmbient.HasValue)
         {
             var a = _savedAmbient.Value;
@@ -347,11 +564,21 @@ public static class HubMapDisplay
             RenderSettings.fogMode = a.FogMode;
             RenderSettings.fogColor = a.FogColor;
             RenderSettings.fogDensity = a.FogDensity;
+            RenderSettings.skybox = a.Skybox;
+            RenderSettings.reflectionIntensity = a.Reflection;
             _savedAmbient = null;
+        }
+        if (_nightSky != null)
+        {
+            UnityEngine.Object.Destroy(_nightSky);
+            _nightSky = null;
         }
 
         // After the hall is gone, so the phase label stops saying HUB.
         HubHud.Apply(false);
+        MemePlacement.Set(null, null);
+        MemeDisplay.ApplyPlacement();
+        HubPuckSilhouette.Refresh();
     }
 
     /// <summary>Plugin disable: remove the hall, show the level again, and unload every hub bundle.</summary>
