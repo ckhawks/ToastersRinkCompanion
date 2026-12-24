@@ -53,6 +53,7 @@ public static class EquipmentWheel
     {
         public string Item;
         public VisualElement Drawer;
+        public VisualElement Light;
         public VisualElement Slot;
         public float Push;
         public bool Hovered;
@@ -297,6 +298,7 @@ public static class EquipmentWheel
                 w.Held = isHeld;
                 w.Flash = flash;
                 w.Drawer.MarkDirtyRepaint();
+                w.Light.MarkDirtyRepaint();
             }
 
             w.Push = Mathf.MoveTowards(w.Push, hovered ? Push : 0f, dt * Push / 0.12f);
@@ -380,6 +382,18 @@ public static class EquipmentWheel
             w.Drawer.style.width = Size;
             w.Drawer.style.height = Size;
             w.Drawer.generateVisualContent += ctx => DrawWedge(ctx.painter2D, index, _wedges[index]);
+            // A child draws after its parent, so the light always lands on top of the wedge's fill.
+            w.Light = new VisualElement { pickingMode = PickingMode.Ignore };
+            w.Light.style.position = Position.Absolute;
+            w.Light.style.left = 0;
+            w.Light.style.top = 0;
+            w.Light.style.width = Size;
+            w.Light.style.height = Size;
+            w.Light.generateVisualContent += ctx =>
+            {
+                if (_wedges[index].Held) DrawHeldLight(ctx, index);
+            };
+            w.Drawer.Add(w.Light);
             _wheel.Add(w.Drawer);
 
             var dir = Direction(i);
@@ -472,12 +486,6 @@ public static class EquipmentWheel
         // What you hold: light washing out from the inner edge, and a line along it.
         if (w.Held)
         {
-            // Nested sectors from the inner edge, each reaching a little further: where they overlap
-            // the light adds up, so it fades outward with no seams between bands.
-            const int layers = 14;
-            float reach = (Outer - Inner) * 0.75f;
-            for (int b = 1; b <= layers; b++)
-                FillPolygon(p, Sector(a0, a1, Inner + reach * b / layers, Inner), new Color(1f, 1f, 1f, 0.022f));
             float gi = Gap * 0.5f / Inner;
             StrokeLine(p, Arc(a0 + gi, a1 - gi, Inner + 2f, 24), Color.white, 3f, false);
         }
@@ -486,6 +494,43 @@ public static class EquipmentWheel
             StrokeLine(p, body, Color.white, 2f, true);
         else if (hands)
             Dashed(p, body, DashColor, 1.5f, 6f, 5f);
+    }
+
+    /// <summary>
+    /// What you hold: light fading out from the wedge's inner edge. One strip of triangles with the
+    /// alpha set per vertex, so the GPU blends it smoothly (stacked shapes showed steps).
+    /// </summary>
+    private static void DrawHeldLight(MeshGenerationContext ctx, int i)
+    {
+        const int steps = 32;
+        const float startAlpha = 0.22f;
+        float slice = Mathf.PI * 2f / _items.Count;
+        float a0 = (i - 0.5f) * slice;
+        float a1 = (i + 0.5f) * slice;
+        float reach = Inner + (Outer - Inner) * 0.45f;
+        float gi = Gap * 0.5f / Inner;
+        float go = Gap * 0.5f / reach;
+        var inner = Arc(a0 + gi, a1 - gi, Inner, steps);
+        var outer = Arc(a0 + go, a1 - go, reach, steps);
+
+        var mesh = ctx.Allocate((steps + 1) * 2, steps * 6);
+        var on = (Color32)new Color(1f, 1f, 1f, startAlpha);
+        var off = (Color32)new Color(1f, 1f, 1f, 0f);
+        for (int k = 0; k <= steps; k++)
+        {
+            mesh.SetNextVertex(new Vertex { position = new Vector3(inner[k].x, inner[k].y, Vertex.nearZ), tint = on });
+            mesh.SetNextVertex(new Vertex { position = new Vector3(outer[k].x, outer[k].y, Vertex.nearZ), tint = off });
+        }
+        for (int k = 0; k < steps; k++)
+        {
+            ushort a = (ushort)(k * 2);
+            mesh.SetNextIndex(a);
+            mesh.SetNextIndex((ushort)(a + 1));
+            mesh.SetNextIndex((ushort)(a + 2));
+            mesh.SetNextIndex((ushort)(a + 1));
+            mesh.SetNextIndex((ushort)(a + 3));
+            mesh.SetNextIndex((ushort)(a + 2));
+        }
     }
 
     /// <summary>A ring sector's outline (clockwise angles from straight up), with half the gap trimmed off each side.</summary>
@@ -567,50 +612,9 @@ public static class EquipmentWheel
         }
     }
 
-    /// <summary>An open hand: four fingers, a thumb and a palm, on a 64 grid.</summary>
+    /// <summary>The open hand icon (icons/hand.png).</summary>
     private static VisualElement HandIcon(float size)
     {
-        var el = new VisualElement { pickingMode = PickingMode.Ignore };
-        el.style.width = size;
-        el.style.height = size;
-        el.style.flexShrink = 0;
-        el.generateVisualContent += ctx =>
-        {
-            var p = ctx.painter2D;
-            float s = el.contentRect.width / 64f;
-            Vector2 P(float x, float y) => new(x * s, y * s);
-            p.strokeColor = HandColor;
-            p.fillColor = HandColor;
-            p.lineWidth = 7f * s;
-            p.lineCap = LineCap.Round;
-
-            void Finger(float x, float top, float bottom)
-            {
-                p.BeginPath();
-                p.MoveTo(P(x, top));
-                p.LineTo(P(x, bottom));
-                p.Stroke();
-            }
-            Finger(25.5f, 16f, 34f);
-            Finger(32.5f, 11f, 32f);
-            Finger(39.5f, 14f, 32f);
-            Finger(46.5f, 20f, 36f);
-
-            p.BeginPath();
-            p.MoveTo(P(14f, 38f));
-            p.LineTo(P(23f, 48f));
-            p.Stroke();
-
-            p.BeginPath();
-            p.MoveTo(P(22f, 30f));
-            p.LineTo(P(50f, 30f));
-            p.LineTo(P(50f, 42f));
-            p.BezierCurveTo(P(50f, 52f), P(44f, 57f), P(37f, 57f));
-            p.LineTo(P(32f, 57f));
-            p.BezierCurveTo(P(27f, 57f), P(24f, 55f), P(20f, 49f));
-            p.ClosePath();
-            p.Fill();
-        };
-        return el;
+        return HudKeys.IconElement("hand", size, HandColor);
     }
 }

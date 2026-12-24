@@ -63,6 +63,47 @@ public static class HudKeys
         }
     }
 
+    private static readonly System.Collections.Generic.Dictionary<string, Texture2D> _icons = new();
+
+    /// <summary>
+    /// An embedded icon (src/handlers/Visuals/icons/name.png, white, from the .svg beside it), loaded
+    /// once. Null if missing.
+    /// </summary>
+    public static Texture2D Icon(string name)
+    {
+        if (_icons.TryGetValue(name, out var cached) && cached != null) return cached;
+        string resource = $"ToastersRinkCompanion.icons.{name}.png";
+        using var stream = typeof(HudKeys).Assembly.GetManifestResourceStream(resource);
+        if (stream == null)
+        {
+            Plugin.LogError($"HudKeys: missing embedded icon {resource}");
+            return null;
+        }
+        using var buffer = new System.IO.MemoryStream();
+        stream.CopyTo(buffer);
+        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = $"TRC_{name}" };
+        if (!tex.LoadImage(buffer.ToArray()))
+        {
+            UnityEngine.Object.Destroy(tex);
+            return null;
+        }
+        _icons[name] = tex;
+        return tex;
+    }
+
+    /// <summary>An element showing an embedded icon, tinted.</summary>
+    public static VisualElement IconElement(string name, float size, Color tint)
+    {
+        var el = new VisualElement { pickingMode = PickingMode.Ignore };
+        el.style.width = size;
+        el.style.height = size;
+        el.style.flexShrink = 0;
+        var tex = Icon(name);
+        if (tex != null) el.style.backgroundImage = tex;
+        el.style.unityBackgroundImageTintColor = tint;
+        return el;
+    }
+
     /// <summary>The dark, square chip the hints sit in.</summary>
     public static VisualElement Panel()
     {

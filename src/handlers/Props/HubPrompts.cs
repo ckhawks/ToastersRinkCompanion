@@ -137,7 +137,7 @@ public static class HubPrompts
                 m.transform.position = at + Vector3.up * (0.05f * Mathf.Sin(t * 2.4f + i));
                 m.transform.rotation = Quaternion.LookRotation(m.transform.position - cam.position, Vector3.up);
                 float a = Mathf.Clamp01((MarkerRange - dist) / (MarkerRange - HintRange));
-                m.color = new Color(1f, 0.82f, 0.45f, 0.25f + 0.6f * a);
+                m.color = new Color(1f, 1f, 1f, 0.25f + 0.6f * a);
                 m.transform.localScale = Vector3.one * Mathf.Lerp(0.16f, 0.24f, a);
             }
 
@@ -254,8 +254,14 @@ public static class HubPrompts
         /// <summary>A soft ring with a dot in it, drawn once: "something to use here".</summary>
         private static Sprite MakeSprite()
         {
-            const int n = 64;
-            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            // 256 px with mipmaps: sharp up close, no shimmer far away.
+            const int n = 256;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, true)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4,
+            };
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
             {
@@ -264,14 +270,16 @@ public static class HubPrompts
                     float dx = x - n / 2f + 0.5f;
                     float dy = y - n / 2f + 0.5f;
                     float r = Mathf.Sqrt(dx * dx + dy * dy) / (n / 2f);
-                    float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.78f) / 0.09f);
-                    float dot = Mathf.Clamp01((0.3f - r) / 0.06f);
+                    // Edges one texel wide, so the shapes stay crisp at this size.
+                    float texel = 1f / (n / 2f);
+                    float ring = Mathf.Clamp01((0.075f - Mathf.Abs(r - 0.8f)) / texel + 0.5f);
+                    float dot = Mathf.Clamp01((0.28f - r) / texel + 0.5f);
                     float a = Mathf.Max(ring, dot);
                     px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
                 }
             }
             tex.SetPixels32(px);
-            tex.Apply();
+            tex.Apply(true);
             return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
         }
     }
