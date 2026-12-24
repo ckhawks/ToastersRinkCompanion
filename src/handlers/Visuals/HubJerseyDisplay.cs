@@ -1,13 +1,13 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Reflection;
+using System.Threading.Tasks;
 using HarmonyLib;
 using Newtonsoft.Json;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace ToastersRinkCompanion.handlers;
 
@@ -73,7 +73,10 @@ public static class HubJerseyDisplay
 
     private static readonly Dictionary<string, Entry> _textures = new Dictionary<string, Entry>();
     private static readonly Queue<(string id, string url)> _queue = new Queue<(string, string)>();
-    private static Coroutine _loader;
+    private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    private static bool _loading;
+    // Bumped by Cleanup, so a download that finishes after the session ended is dropped.
+    private static int _generation;
     private static bool _cachePruned;
 
     public static void RegisterHandlers()
@@ -149,7 +152,9 @@ public static class HubJerseyDisplay
         foreach (var entry in _textures.Values)
             if (entry.Texture != null) UnityEngine.Object.Destroy(entry.Texture);
         _textures.Clear();
-        _loader = null;
+        // The running loader sees the new generation and stops; the next session starts its own.
+        _generation++;
+        _loading = false;
     }
 
     // ---- Dressing ----
@@ -170,7 +175,11 @@ public static class HubJerseyDisplay
         var mesh = player?.PlayerBody?.PlayerMesh;
         if (mesh == null || mesh.PlayerTorso == null) return;
 
-        if (_dressed.Add(clientId)) TrlCompat.SetOverride(clientId, true);
+        if (_dressed.Add(clientId))
+        {
+            TrlCompat.SetOverride(clientId, true);
+            Plugin.Log($"[HubJerseys] Dressed {player.Username} in {jersey.label}");
+        }
         SetJersey(mesh.PlayerTorso, torso);
         if (groin != null && mesh.PlayerGroin != null) SetJersey(mesh.PlayerGroin, groin);
         TrlCompat.SyncFemaleCopies(player);
@@ -218,18 +227,7 @@ public static class HubJerseyDisplay
         if (_textures.TryGetValue(r.id, out var entry) && (entry.Texture != null || entry.Loading || entry.Failed)) return;
         _textures[r.id] = new Entry { Loading = true };
         _queue.Enqueue((r.id, r.url));
-        if (_loader == null)
-        {
-            var host = GameSingleton<UIManager>.Instance;
-            if (host == null)
-            {
-                Plugin.LogError("[HubJerseys] No UIManager to run the loader on.");
-                _textures.Remove(r.id);
-                _queue.Clear();
-                return;
-            }
-            _loader = host.StartCoroutine(LoadQueue());
-        }
+        if (!_loading) LoadQueue();
     }
 
     private static void ReleaseUnused()
@@ -249,49 +247,76 @@ public static class HubJerseyDisplay
         }
     }
 
-    private static IEnumerator LoadQueue()
+    /// <summary>
+    /// Works through the queue: disk cache, else download, then decode. Continuations run on Unity's
+    /// main thread (its synchronization context), one texture per frame. Nothing here may throw out of
+    /// the loop, or later jerseys would never load.
+    /// </summary>
+    private static async void LoadQueue()
     {
-        PruneCache();
-        while (_queue.Count > 0)
+        _loading = true;
+        int generation = _generation;
+        try
         {
-            var (id, url) = _queue.Dequeue();
-            if (!_textures.TryGetValue(id, out var entry)) continue;
-
-            byte[] bytes = ReadCache(id);
-            if (bytes == null)
+            PruneCache();
+            while (_queue.Count > 0 && generation == _generation)
             {
-                using (var request = UnityWebRequest.Get(url))
+                var (id, url) = _queue.Dequeue();
+                if (!_textures.ContainsKey(id)) continue;
+
+                byte[] bytes = ReadCache(id);
+                if (bytes == null)
                 {
-                    request.timeout = 30;
-                    yield return request.SendWebRequest();
-                    if (request.result == UnityWebRequest.Result.Success)
+                    try
                     {
-                        bytes = request.downloadHandler.data;
+                        bytes = await _http.GetByteArrayAsync(url);
                         WriteCache(id, bytes);
                     }
-                    else
+                    catch (Exception e)
                     {
-                        Plugin.LogError($"[HubJerseys] Download of {id} failed: {request.responseCode} {request.error}");
+                        Plugin.LogError($"[HubJerseys] Download of {id} failed: {e.Message}");
                     }
                 }
+
+                // The session may have ended while we waited.
+                if (generation != _generation || !_textures.TryGetValue(id, out var entry)) continue;
+                entry.Loading = false;
+                entry.Texture = bytes != null ? Decode(id, bytes) : null;
+                entry.Failed = entry.Texture == null;
+
+                foreach (var pair in _wanted.ToList())
+                    if (pair.Value.torso.id == id || pair.Value.groin?.id == id) TryDress(pair.Key);
+
+                // One decode per frame.
+                await Task.Yield();
             }
-
-            // The session may have ended while we waited.
-            if (!_textures.TryGetValue(id, out entry)) continue;
-            entry.Loading = false;
-            entry.Texture = bytes != null ? Decode(id, bytes) : null;
-            entry.Failed = entry.Texture == null;
-
-            foreach (var pair in _wanted.ToList())
-                if (pair.Value.torso.id == id || pair.Value.groin?.id == id) TryDress(pair.Key);
-
-            // One decode per frame.
-            yield return null;
         }
-        _loader = null;
+        catch (Exception e)
+        {
+            Plugin.LogError($"[HubJerseys] Loader stopped: {e}");
+        }
+        finally
+        {
+            if (generation == _generation) _loading = false;
+        }
+        // Anything queued while the last item finished.
+        if (generation == _generation && _queue.Count > 0) LoadQueue();
     }
 
     private static Texture2D Decode(string id, byte[] bytes)
+    {
+        try
+        {
+            return DecodeUnsafe(id, bytes);
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"[HubJerseys] Decode of {id} failed: {e.Message}");
+            return null;
+        }
+    }
+
+    private static Texture2D DecodeUnsafe(string id, byte[] bytes)
     {
         var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = $"hub-jersey-{id}" };
         if (!tex.LoadImage(bytes, false))
