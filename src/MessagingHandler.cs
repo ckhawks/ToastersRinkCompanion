@@ -105,6 +105,7 @@ public static class MessagingHandler
         Cones.ClearCones();
         Portals.ClearPortals();
         Ramps.ClearRamps();
+        Warehouse.Clear();
         Jail.ClearAllJails();
         Sign.DestroySign();
         MemeDisplay.Cleanup();
@@ -196,6 +197,7 @@ public static class MessagingHandler
             // Prop toggles
             Cones.RegisterHandlers();
             Ramps.RegisterHandlers();
+            Warehouse.RegisterHandlers();
             Pillars.RegisterHandlers();
             BigWalls.RegisterHandlers();
             CenterWall.RegisterHandlers();

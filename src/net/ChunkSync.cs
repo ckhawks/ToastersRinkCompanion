@@ -28,10 +28,10 @@ namespace ToastersRinkCompanion.net;
 /// - The client keeps an axis's chunk only from a record that carried that axis and that the receiver
 ///   accepted (TryMergeReceivedData), so each short is always paired with the chunk it was packed in.
 ///
-/// Server: chunking runs while <see cref="Enabled"/> (a hub hall is loaded). Marked payloads go only
+/// Server: chunking runs while <see cref="Enabled"/> (a hub hall, or the warehouse modifier). Marked payloads go only
 /// to clients that said they can read them (<see cref="MarkCapable"/>); everyone else gets an unmarked
-/// stream with chunk-local positions, which is wrong for them but never corrupt. The planner forces
-/// an axis to be sent whenever its chunk differs from the last one that player was sent, which covers
+/// stream with far-off objects pinned to the edge of the game's box (<see cref="PinForVanilla"/>), as
+/// vanilla does. The planner forces an axis to be sent whenever its chunk differs from the last one that player was sent, which covers
 /// a client turning capable mid-session (it decoded everything at chunk 0 until then), objects at
 /// rest, and a teleport by exactly a whole number of chunks (which leaves the short unchanged).
 ///
@@ -58,7 +58,7 @@ public static class ChunkSync
     private const int MinCZ = -32;
     private const int MaxCZ = 31;
 
-    /// <summary>Client to server: this client reads chunked payloads (Companion sends it in answer to hub_map).</summary>
+    /// <summary>Client to server: this client reads chunked payloads (Companion sends it in answer to hub_map and warehouse).</summary>
     public const string CapableMessageType = "sync_chunks_capable";
 
     /// <summary>Set in a payload's record count when its records carry chunks. Real counts are far below it.</summary>
@@ -72,7 +72,7 @@ public static class ChunkSync
 
     // ---------------------------------------------------------------- server
 
-    /// <summary>Whether the server packs positions per chunk. Off on every non-hub server.</summary>
+    /// <summary>Whether the server packs positions per chunk. Off unless something reaches past the rink-sized box.</summary>
     public static bool Enabled { get; private set; }
 
     // Each object's chunk, by its 16-bit network id (the record truncates the id the same way).
@@ -177,6 +177,27 @@ public static class ChunkSync
         mask |= DifferingAxes(now, sent.Value);
         sent.Value = TakeAxes(sent.Value, now, mask & 7);
         return mask;
+    }
+
+    /// <summary>
+    /// Turns a chunk-local record back into a world position for a client that can't read chunks,
+    /// clamped to the game's box. The encoder keeps the same array as its delta history, so the
+    /// records later packets refer to are the pinned ones too.
+    /// </summary>
+    private static void PinForVanilla(ref SynchronizedObjectData record)
+    {
+        ushort chunk = _serverChunk[record.NetworkObjectId];
+        if (chunk == 0) return;
+        Unpack(chunk, out int cx, out int cy, out int cz);
+        if (cx != 0 && (record.ChangeMask & 1) != 0) record.X = Pin(record.X, 25f, cx * ChunkX);
+        if (cy != 0 && (record.ChangeMask & 2) != 0) record.Y = Pin(record.Y, 50f, cy * ChunkY);
+        if (cz != 0 && (record.ChangeMask & 4) != 0) record.Z = Pin(record.Z, 50f, cz * ChunkZ);
+    }
+
+    private static short Pin(short local, float range, float offset)
+    {
+        float world = NetworkUtils.DecompressShortToFloat(local, -range, range) + offset;
+        return NetworkUtils.CompressFloatToShort(Mathf.Clamp(world, -range, range), -range, range);
     }
 
     /// <summary>Called with the record count as the encoder writes it (transpiled into the encoder).</summary>
@@ -326,6 +347,13 @@ public static class ChunkSync
             Vector3 gotNear = WorldPosition(ref back[1]);
             if ((gotFar - farPos).magnitude > 0.005f || (gotNear - nearPos).magnitude > 0.005f)
                 return $"round trip {farPos} -> {gotFar}, {nearPos} -> {gotNear}";
+
+            var pinned = records[0];
+            PinForVanilla(ref pinned);
+            float pinnedX = NetworkUtils.DecompressShortToFloat(pinned.X, -25f, 25f);
+            float pinnedZ = NetworkUtils.DecompressShortToFloat(pinned.Z, -50f, 50f);
+            if (Mathf.Abs(pinnedX - 25f) > 0.005f || Mathf.Abs(pinnedZ + 50f) > 0.005f)
+                return $"pinning {farPos} for vanilla gave x {pinnedX}, z {pinnedZ}";
             return null;
         }
         catch (Exception e)
@@ -440,6 +468,18 @@ public static class ChunkSync
             }
             if (done != 1) PatchFailed("PlanSend has no change mask to hook");
             return codes;
+        }
+    }
+
+    /// <summary>Server: pins far-off objects for a client that can't read chunks.</summary>
+    [HarmonyPatch(typeof(SynchronizedObjectRecordEncoder), "Encode")]
+    public static class EncodePinPatch
+    {
+        [HarmonyPrefix]
+        public static void Prefix(SynchronizedObjectData[] records)
+        {
+            if (!Enabled || _targetCapable || _selfTesting) return;
+            for (int i = 0; i < records.Length; i++) PinForVanilla(ref records[i]);
         }
     }
 
