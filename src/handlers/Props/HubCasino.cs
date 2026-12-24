@@ -140,6 +140,7 @@ public static class HubCasino
             UnityEngine.Object.DontDestroyOnLoad(_runner.gameObject);
         }
         HubCasinoCards.Attach(hall);
+        CasinoDealers.Attach(hall);
     }
 
     public static void Detach()
@@ -147,6 +148,7 @@ public static class HubCasino
         _tables.Clear();
         _mine = null;
         HubCasinoCards.Detach();
+        CasinoDealers.Detach();
         Hide();
     }
 
@@ -155,6 +157,7 @@ public static class HubCasino
         if (view?.id == null) return;
         _tables[view.id] = view;
         HubCasinoCards.Show(view);
+        CasinoDealers.OnView(view);
 
         if (view.you >= 0)
         {
@@ -705,6 +708,7 @@ public static class HubCasino
             try
             {
                 HubCasino.Tick();
+                CasinoDealers.Tick();
             }
             catch (Exception e)
             {
