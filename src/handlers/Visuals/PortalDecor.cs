@@ -105,6 +105,9 @@ public static class PortalDecor
             }
             var cherry = Find(hub.transform, "FEAT_cherry_canopy");
             if (cherry != null) fx.AddPetals(cherry.position);
+            // The fishing garden's maples (rooms/fishing_garden.py marks each canopy's centre).
+            foreach (var t in hub.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("FEAT_leaf_canopy_", System.StringComparison.Ordinal)) fx.AddLeaves(t.position);
             var toast = Find(hub.transform, "FEAT_toaster_fx");
             if (toast != null) fx.AddSparkles(toast.position);
             var jets = Find(hub.transform, "FEAT_fountain_jets");
@@ -506,6 +509,59 @@ public class PortalFx : MonoBehaviour
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Circle;
         shape.radius = 5.5f;
+        shape.radiusThickness = 1f;
+        var rot = ps.rotationOverLifetime;
+        rot.enabled = true;
+        rot.z = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
+        var noise = ps.noise;
+        noise.enabled = true;
+        noise.strength = 0.35f;
+        noise.frequency = 0.25f;
+        noise.scrollSpeed = 0.2f;
+        FadeInOut(ps);
+        var renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = mat;
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        ps.Play();
+    }
+
+    /// <summary>Maple leaves, red to gold, drifting down and turning from a canopy centred on `canopy`; fewer and a little heavier than the petals.</summary>
+    public void AddLeaves(Vector3 canopy)
+    {
+        var mat = ParticleMaterial(ref _petalMaterial, "CherryPetal", additive: false);
+        if (mat == null) return;
+        var go = new GameObject("MapleLeaves");
+        go.transform.SetParent(transform, true);
+        go.transform.position = canopy;
+        go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.duration = 10f;
+        main.loop = true;
+        main.prewarm = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(8f, 12f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 0.05f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.14f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        var g = new Gradient();
+        g.SetKeys(new[]
+            {
+                new GradientColorKey(new Color(0.75f, 0.12f, 0.05f), 0f),
+                new GradientColorKey(new Color(0.85f, 0.35f, 0.06f), 0.5f),
+                new GradientColorKey(new Color(0.9f, 0.6f, 0.12f), 1f),
+            },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+        main.startColor = new ParticleSystem.MinMaxGradient(g) { mode = ParticleSystemGradientMode.RandomColor };
+        main.gravityModifier = 0.02f;
+        main.maxParticles = 120;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emission = ps.emission;
+        emission.rateOverTime = 6f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 3.5f;
         shape.radiusThickness = 1f;
         var rot = ps.rotationOverLifetime;
         rot.enabled = true;
