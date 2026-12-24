@@ -13,16 +13,17 @@ namespace ToastersRinkCompanion.handlers;
 /// show themselves once you hold free look and aim right at them.
 ///
 /// Each thing registers a point and a verb. Within MarkerRange the nearest few get a small marker
-/// floating over them, brighter the closer you are. Within HintRange of the nearest one a line at the
-/// bottom of the screen names the player's own keys: "Hold Right Mouse and aim, then press E to sit".
-/// While free look is held and the game's own prompt has a target, the line goes (the game shows its
-/// own prompt there).
+/// floating over them, brighter the closer you are. Within HintRange of the nearest one a faint label
+/// floats over it with the player's own keys: [look] + [use] SIT, saying both steps. Holding look, it
+/// brightens and drops to [use] SIT until the aim lands, when the game's own prompt takes over.
 /// </summary>
 public static class HubPrompts
 {
     private const float MarkerRange = 7f;
     private const float HintRange = 2.6f;
     private const int MaxMarkers = 10;
+    /// <summary>How far over a point its label floats, in metres.</summary>
+    private const float LabelLift = 0.45f;
 
     private class Point
     {
@@ -62,24 +63,17 @@ public static class HubPrompts
         }
     }
 
-    private static string KeyName(UnityEngine.InputSystem.InputAction action, string fallback)
-    {
-        try
-        {
-            string s = action?.GetBindingDisplayString();
-            return string.IsNullOrEmpty(s) ? fallback : s;
-        }
-        catch
-        {
-            return fallback;
-        }
-    }
-
     public class PromptRunner : MonoBehaviour
     {
         private readonly List<SpriteRenderer> _markers = new();
         private Sprite _sprite;
-        private Label _hint;
+        private VisualElement _hint;
+        private VisualElement _hintPanel;
+        private HudKeys.Keycap _lookKey;
+        private Label _plus;
+        private HudKeys.Keycap _useKey;
+        private Label _verb;
+        private float _nextBind;
         private float _nextPick;
         private readonly List<Point> _shown = new();
 
@@ -109,7 +103,7 @@ public static class HubPrompts
             var cam = player != null && player.PlayerCamera != null ? player.PlayerCamera.transform : null;
             if (player == null || player.PlayerBody == null || cam == null || ModInputCapture.IsHeld)
             {
-                Show(null, null);
+                Hide();
                 return;
             }
             Vector3 me = player.PlayerBody.transform.position;
@@ -163,40 +157,83 @@ public static class HubPrompts
             bool looking = InputManager.LookAction != null && InputManager.LookAction.IsPressed();
             if (nearest == null || (looking && GlobalStateManager.InteractionTarget.HasInteractable))
             {
-                Show(null, null);
+                Hide();
                 return;
             }
-            string look = KeyName(InputManager.LookAction, "Right Mouse");
-            string use = KeyName(InputManager.UseAction, "E");
-            Show(looking ? $"Aim at it, then press <b>{use}</b> to {nearest.Verb}" : $"Hold <b>{look}</b> and aim, then press <b>{use}</b> to {nearest.Verb}", nearest);
+            Show(nearest, looking, player.PlayerCamera.UnityCamera);
         }
 
-        private void Show(string text, Point p)
+        private void Hide()
         {
-            if (text == null)
+            if (_hint != null) _hint.style.display = DisplayStyle.None;
+            if (ModInputCapture.IsHeld)
+                foreach (var m in _markers) m.enabled = false;
+        }
+
+        /// <summary>The label over p: faint with both keys, or bright with just the use key while looking.</summary>
+        private void Show(Point p, bool looking, Camera camera)
+        {
+            var ui = GameSingleton<UIManager>.Instance?.RootVisualElement;
+            if (ui == null || ui.panel == null || camera == null) return;
+            Vector3 world = p.Anchor.position + p.Offset + Vector3.up * LabelLift;
+            Vector3 screen = camera.WorldToScreenPoint(world);
+            if (screen.z <= 0f)
             {
-                if (_hint != null) _hint.style.display = DisplayStyle.None;
-                if (p == null && ModInputCapture.IsHeld)
-                    foreach (var m in _markers) m.enabled = false;
+                Hide();
                 return;
             }
-            var ui = GameSingleton<UIManager>.Instance?.RootVisualElement;
-            if (ui == null) return;
+
+            BuildHint(ui);
+            if (Time.unscaledTime >= _nextBind)
+            {
+                _nextBind = Time.unscaledTime + 1f;
+                _lookKey.Bind(InputManager.LookAction, "RMB");
+                _useKey.Bind(InputManager.UseAction, "E");
+            }
+
+            Vector2 at = RuntimePanelUtils.ScreenToPanel(ui.panel, new Vector2(screen.x, Screen.height - screen.y));
+            _hint.style.left = at.x;
+            _hint.style.top = at.y;
+            _verb.text = p.Verb.ToUpperInvariant();
+            var bothKeys = looking ? DisplayStyle.None : DisplayStyle.Flex;
+            _lookKey.Root.style.display = bothKeys;
+            _plus.style.display = bothKeys;
+            _hintPanel.style.backgroundColor = new Color(0f, 0f, 0f, looking ? 0.6f : 0.4f);
+            _hint.style.opacity = looking ? 1f : 0.85f;
+            _hint.style.display = DisplayStyle.Flex;
+        }
+
+        private void BuildHint(VisualElement ui)
+        {
             if (_hint == null)
             {
-                _hint = new Label { name = "TRC_HubPrompt", pickingMode = PickingMode.Ignore, enableRichText = true };
+                _hint = new VisualElement { name = "TRC_HubPrompt", pickingMode = PickingMode.Ignore };
                 _hint.style.position = Position.Absolute;
-                _hint.style.bottom = 150;
-                _hint.style.left = 0;
-                _hint.style.right = 0;
-                _hint.style.unityTextAlign = TextAnchor.MiddleCenter;
-                _hint.style.fontSize = 18;
-                _hint.style.color = new Color(1f, 1f, 1f, 0.92f);
-                _hint.style.textShadow = new TextShadow { offset = new Vector2(1f, 1f), blurRadius = 2f, color = new Color(0f, 0f, 0f, 0.8f) };
+                _hint.style.alignItems = Align.Center;
+                _hint.style.translate = new Translate(Length.Percent(-50), Length.Percent(-100));
+
+                _hintPanel = HudKeys.Panel();
+                _lookKey = new HudKeys.Keycap(22);
+                _hintPanel.Add(_lookKey.Root);
+                _plus = HudKeys.Text("+", 13);
+                _plus.style.opacity = 0.7f;
+                _plus.style.marginLeft = 5;
+                _plus.style.marginRight = 5;
+                _hintPanel.Add(_plus);
+                _useKey = new HudKeys.Keycap(22);
+                _hintPanel.Add(_useKey.Root);
+                _hintPanel.Add(HudKeys.Gap(8));
+                _verb = HudKeys.Text("", 15);
+                _hintPanel.Add(_verb);
+                _hint.Add(_hintPanel);
+
+                var stem = new VisualElement { pickingMode = PickingMode.Ignore };
+                stem.style.width = 2;
+                stem.style.height = 14;
+                stem.style.backgroundColor = new Color(1f, 1f, 1f, 0.45f);
+                _hint.Add(stem);
             }
             if (_hint.parent == null) ui.Add(_hint);
-            _hint.text = text;
-            _hint.style.display = DisplayStyle.Flex;
         }
 
         private void EnsureMarkers()

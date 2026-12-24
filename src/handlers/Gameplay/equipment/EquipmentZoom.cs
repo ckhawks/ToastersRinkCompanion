@@ -33,6 +33,16 @@ public static class EquipmentZoom
     /// <summary>Current zoom factor (1 = none), eased.</summary>
     public static float Zoom => _zoom;
 
+    /// <summary>The local player is zooming right now (stick away, free look held).</summary>
+    public static bool Active { get; private set; }
+
+    /// <summary>Index of the zoom step aimed for; 0 is no zoom.</summary>
+    public static int Level => _level;
+
+    public static int LevelCount => Levels.Length;
+
+    public static float LevelFactor(int level) => Levels[Mathf.Clamp(level, 0, Levels.Length - 1)];
+
     /// <summary>Whether this player input is zooming: its owner has the stick put away and holds free look.</summary>
     private static bool IsZooming(PlayerInput input)
     {
@@ -46,9 +56,11 @@ public static class EquipmentZoom
     {
         var input = local != null ? local.PlayerInput : null;
         bool zooming = IsZooming(input);
+        Active = zooming;
 
         if (zooming)
         {
+            LookHints.Ensure();
             var mouse = Mouse.current;
             float scroll = mouse != null ? mouse.scroll.ReadValue().y : 0f;
             if (scroll > 0.01f) _level = Mathf.Min(_level + 1, Levels.Length - 1);
@@ -93,6 +105,7 @@ public static class EquipmentZoom
     {
         _level = 0;
         _zoom = 1f;
+        Active = false;
         Restore();
         _camera = null;
     }

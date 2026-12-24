@@ -21,6 +21,19 @@ public static class FestivalFreeLook
     private static int _clicks;
     private static float _lastClickTime;
 
+    /// <summary>Whether the pitch from the last free look is being held.</summary>
+    public static bool KeepingPitch => _keepPitch;
+
+    /// <summary>Presses that clear the held pitch.</summary>
+    public static int ResetPresses => ResetClicks;
+
+    /// <summary>Presses so far toward the reset, counting only while they come quickly enough.</summary>
+    public static int PressesTowardReset =>
+        Time.unscaledTime - _lastClickTime <= MultiClickWindow ? _clicks : 0;
+
+    /// <summary>The reset presses are in; the pitch goes back on release.</summary>
+    public static bool ResetPending => _resetOnRelease;
+
     public static void Teardown()
     {
         _keepPitch = false;
@@ -42,6 +55,7 @@ public static class FestivalFreeLook
                 Teardown();
                 return;
             }
+            LookHints.Ensure();
 
             bool looking = __instance.LookInput.ClientValue;
             if (looking && !_wasLooking)

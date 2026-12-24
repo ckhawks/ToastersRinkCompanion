@@ -141,6 +141,7 @@ public class Plugin : IPuckPlugin
             Teardown("PissInput", PissInput.Teardown);
             Teardown("HandednessSwapInput", HandednessSwapInput.Teardown);
             Teardown("FestivalFreeLook", FestivalFreeLook.Teardown);
+            Teardown("LookHints", LookHints.Teardown);
 
             // Needs its tracked chat lines, which the session reset forgets.
             Teardown("JuggleRallyTimer", JuggleRallyTimer.Teardown);
