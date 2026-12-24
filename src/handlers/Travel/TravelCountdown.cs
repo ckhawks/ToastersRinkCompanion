@@ -162,12 +162,14 @@ public static class TravelCountdown
                 }
                 ShowText();
                 _effects?.Draw(_progress, 0f, deltaTime);
+                TravelSound.Set(_progress);
 
                 if (_progress >= 1f)
                 {
                     _stage = Stage.ToBlack;
                     _elapsed = 0f;
                     _source = null;
+                    TravelSound.Whoosh();
                 }
                 else if (_progress <= 0f && !_inside)
                 {
@@ -177,6 +179,7 @@ public static class TravelCountdown
 
             case Stage.ToBlack:
                 _effects?.Draw(1f, _elapsed / BlackSeconds, deltaTime);
+                TravelSound.FadeOut(_elapsed / BlackSeconds);
                 if (_elapsed >= BlackSeconds)
                 {
                     _stage = Stage.Holding;
@@ -238,11 +241,13 @@ public static class TravelCountdown
         _source = null;
         _inside = false;
         _stage = Stage.Off;
+        TravelSound.Stop();
     }
 
     public static void Teardown()
     {
         Clear();
         TravelEffects.Teardown();
+        TravelSound.Teardown();
     }
 }
