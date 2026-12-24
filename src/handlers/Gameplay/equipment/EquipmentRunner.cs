@@ -33,15 +33,16 @@ public sealed class EquipmentRunner : MonoBehaviour
         public string Item;
         public bool Local;
 
-        /// <summary>Set for the flashlight; the taser and cuffs are a plain model.</summary>
+        /// <summary>Set for the flashlight and the taser; the cuffs are a plain model.</summary>
         public FlashlightView Flashlight;
+        public SecurityGearView.Taser Taser;
 
         public GameObject Root;
-        public Transform Muzzle;
 
         public void Destroy()
         {
             if (Flashlight != null) Flashlight.Destroy();
+            else if (Taser != null) Taser.Destroy();
             else if (Root != null) Object.Destroy(Root);
         }
     }
@@ -93,7 +94,11 @@ public sealed class EquipmentRunner : MonoBehaviour
 
             if (!Pose(player, held.Root, isLocal)) continue;
             held.Flashlight?.SetOnIfChanged(item.Value.On);
-            if (held.Muzzle != null && !player.IsReplay) SecurityGearView.Muzzles[player.OwnerClientId] = held.Muzzle;
+            if (held.Taser != null)
+            {
+                held.Taser.Tick();
+                if (!player.IsReplay) SecurityGearView.Tasers[player.OwnerClientId] = held.Taser;
+            }
         }
 
         _stale.Clear();
@@ -103,7 +108,7 @@ public sealed class EquipmentRunner : MonoBehaviour
         {
             _held[key].Destroy();
             _held.Remove(key);
-            SecurityGearView.Muzzles.Remove(key);
+            SecurityGearView.Tasers.Remove(key);
         }
 
         // Sticks that despawned leave dead keys behind.
@@ -124,7 +129,7 @@ public sealed class EquipmentRunner : MonoBehaviour
         {
             held.Destroy();
             _held.Remove(key);
-            SecurityGearView.Muzzles.Remove(key);
+            SecurityGearView.Tasers.Remove(key);
         }
 
         held = new Held
@@ -133,9 +138,14 @@ public sealed class EquipmentRunner : MonoBehaviour
             Local = isLocal,
         };
 
-        if (Equipment.IsActionItem(item))
+        if (item == Equipment.Taser)
         {
-            held.Root = SecurityGearView.Build(item, out held.Muzzle);
+            held.Taser = SecurityGearView.BuildTaser();
+            held.Root = held.Taser.Root;
+        }
+        else if (item == Equipment.Cuffs)
+        {
+            held.Root = SecurityGearView.BuildCuffs();
         }
         else
         {

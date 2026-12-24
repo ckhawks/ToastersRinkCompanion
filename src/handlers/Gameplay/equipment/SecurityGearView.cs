@@ -4,31 +4,46 @@ using ToastersRinkCompanion.handlers.guns;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
-using Random = UnityEngine.Random;
 
 namespace ToastersRinkCompanion.handlers.equipment;
 
 /// <summary>
-/// The security staff's taser and cuffs (server half: Suite's equipment.SecurityGear). Both are
-/// built from primitives, with no model file: a root whose origin is the grip and whose +Z points
-/// down the aim, like the flashlight.
+/// The security staff's taser and cuffs (server half: Suite's equipment.SecurityGear), drawn with
+/// the models from <see cref="SecurityGearModels"/>.
 ///
-/// A taser shot arrives as <c>equip_fx</c> and is drawn as two jittering wires from the taser's
-/// muzzle to where the dart stopped, with a short electric buzz.
+/// A taser shot arrives as <c>equip_fx</c>. The shooter's taser fires: the trigger pulls, the
+/// cartridge is spent until the server's cooldown is over, and the rear display blinks while it
+/// recharges. Two probes fly from the probe ports to where the shot stopped, trailing copper wires
+/// that sag a little, and stay there a moment before they go.
 /// </summary>
 public static class SecurityGearView
 {
     public const string FxMessageType = "equip_fx";
 
-    private const float WireSeconds = 0.6f;
-    private const float WireWidth = 0.012f;
-    private const int WirePoints = 12;
-    private const float WireJitter = 0.05f;
+    /// <summary>Matches the server's taser cooldown: the cartridge comes back when the next shot is allowed.</summary>
+    private const float ReloadSeconds = 2.5f;
 
-    private static readonly Color TaserBody = new(0.95f, 0.8f, 0.1f);
-    private static readonly Color DarkGrip = new(0.06f, 0.06f, 0.06f);
-    private static readonly Color Steel = new(0.72f, 0.74f, 0.78f);
-    private static readonly Color WireColor = new(0.65f, 0.85f, 1f);
+    private const float TriggerPullSeconds = 0.25f;
+    private const float TriggerPullDegrees = 25f;
+
+    private const float ProbeSpeed = 45f;
+
+    /// <summary>Seconds the probes and wires stay after the probes land.</summary>
+    private const float ProbeLinger = 1.5f;
+
+    /// <summary>Metres between the two probes where they land, like a real taser's spread.</summary>
+    private const float ProbeSpread = 0.2f;
+
+    private const float WireWidth = 0.004f;
+    private const int WirePoints = 12;
+
+    /// <summary>Sag in the middle of a wire, per metre of its length, and the most it sags.</summary>
+    private const float WireSagPerMetre = 0.04f;
+    private const float WireMaxSag = 0.4f;
+
+    private static readonly Color WireColor = new(0.8f, 0.45f, 0.25f);
+    private static readonly Color DisplayReady = new(0.1f, 0.9f, 0.3f);
+    private static readonly Color DisplayCharging = new(1f, 0.6f, 0.05f);
 
     [Serializable]
     public class FxPayload
@@ -41,83 +56,139 @@ public static class SecurityGearView
         public bool hit;
     }
 
-    private class Wire
+    /// <summary>One held taser.</summary>
+    public sealed class Taser
     {
-        public LineRenderer[] Lines;
-        public Vector3 From;
-        public Vector3 To;
-        public float Born;
+        public readonly GameObject Root;
+
+        private readonly Transform _cartridge;
+        private readonly Transform _trigger;
+        private readonly Quaternion _triggerRest;
+        private readonly Material _display;
+        private readonly Transform _probeTop;
+        private readonly Transform _probeBottom;
+
+        private float _firedAt = float.NegativeInfinity;
+
+        public Taser(GameObject root)
+        {
+            Root = root;
+            _cartridge = SecurityGearModels.Part(root, SecurityGearModels.TaserCartridge);
+            _trigger = SecurityGearModels.Part(root, SecurityGearModels.TaserTrigger);
+            if (_trigger != null) _triggerRest = _trigger.localRotation;
+            _probeTop = root.transform.Find(SecurityGearModels.TaserProbeTop);
+            _probeBottom = root.transform.Find(SecurityGearModels.TaserProbeBottom);
+
+            var display = SecurityGearModels.Part(root, SecurityGearModels.TaserDisplay);
+            var renderer = display != null ? display.GetComponentInChildren<Renderer>() : null;
+            if (renderer != null)
+            {
+                _display = renderer.material;
+                _display.EnableKeyword("_EMISSION");
+                _display.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                SetDisplay(DisplayReady);
+            }
+        }
+
+        /// <summary>Where the probes leave from: the two ports, or the grip if the model has none.</summary>
+        public Vector3 PortTop => _probeTop != null ? _probeTop.position : Root.transform.position;
+        public Vector3 PortBottom => _probeBottom != null ? _probeBottom.position : Root.transform.position;
+        public Transform PortTopTransform => _probeTop;
+        public Transform PortBottomTransform => _probeBottom;
+
+        public void Fire()
+        {
+            _firedAt = Time.time;
+        }
+
+        /// <summary>Per frame: the trigger springs back, the cartridge returns, the display blinks until then.</summary>
+        public void Tick()
+        {
+            float since = Time.time - _firedAt;
+            bool charging = since < ReloadSeconds;
+
+            if (_cartridge != null && _cartridge.gameObject.activeSelf == charging) _cartridge.gameObject.SetActive(!charging);
+
+            if (_trigger != null)
+            {
+                float pull = since < TriggerPullSeconds ? 1f - since / TriggerPullSeconds : 0f;
+                _trigger.localRotation = _triggerRest * Quaternion.Euler(-TriggerPullDegrees * pull, 0f, 0f);
+            }
+
+            if (_display != null)
+            {
+                bool lit = !charging || Mathf.Repeat(since, 0.3f) < 0.15f;
+                SetDisplay(charging ? (lit ? DisplayCharging : Color.black) : DisplayReady);
+            }
+        }
+
+        private void SetDisplay(Color color)
+        {
+            if (_display.HasProperty("_BaseColor")) _display.SetColor("_BaseColor", color);
+            if (_display.HasProperty("_EmissionColor")) _display.SetColor("_EmissionColor", color * 3f);
+        }
+
+        public void Destroy()
+        {
+            if (_display != null) Object.Destroy(_display);
+            if (Root != null) Object.Destroy(Root);
+        }
     }
 
-    private static readonly Dictionary<Color, Material> _materials = new();
-    private static readonly List<Wire> _wires = new();
+    private class Probe
+    {
+        public GameObject Model;
+        public Transform Port;
+        public Vector3 PortPosition;
+        public Vector3 From;
+        public Vector3 To;
+        public LineRenderer Wire;
+    }
+
+    private class Shot
+    {
+        public readonly List<Probe> Probes = new();
+        public float Born;
+        public float FlightSeconds;
+    }
+
+    private static readonly List<Shot> _shots = new();
     private static Material _wireMaterial;
     private static AudioClip _buzz;
     private static GameObject _fxRoot;
 
-    /// <summary>Taser muzzles by client id, kept up to date by the runner, so a shot starts at the gun.</summary>
-    public static readonly Dictionary<ulong, Transform> Muzzles = new();
+    /// <summary>Held tasers by client id, kept up to date by the runner, so a shot fires the right one.</summary>
+    public static readonly Dictionary<ulong, Taser> Tasers = new();
 
     public static void RegisterHandlers()
     {
         JsonMessageRouter.RegisterTypedHandler<FxPayload>(FxMessageType, (_, payload) => OnFx(payload));
     }
 
-    // ------------------------------------------------------------------ models
+    // ------------------------------------------------------------------ held items
 
-    /// <summary>A new held item. muzzle is the taser's dart exit, null for the cuffs.</summary>
-    public static GameObject Build(string item, out Transform muzzle)
+    public static Taser BuildTaser()
     {
-        muzzle = null;
-        var root = new GameObject(item == Equipment.Cuffs ? "Cuffs" : "Taser");
+        var root = SecurityGearModels.Build(SecurityGearModels.TaserFile, "Taser") ?? Fallback("Taser", new Color(0.95f, 0.7f, 0.04f));
+        return new Taser(root);
+    }
 
-        if (item == Equipment.Cuffs)
-        {
-            // Two rings side by side across the aim, joined by a short chain.
-            Part(root, PrimitiveType.Cylinder, Steel, new Vector3(-0.045f, 0f, 0.06f), Quaternion.identity, new Vector3(0.07f, 0.006f, 0.07f));
-            Part(root, PrimitiveType.Cylinder, Steel, new Vector3(0.045f, 0f, 0.06f), Quaternion.identity, new Vector3(0.07f, 0.006f, 0.07f));
-            Part(root, PrimitiveType.Cylinder, DarkGrip, new Vector3(-0.045f, 0.001f, 0.06f), Quaternion.identity, new Vector3(0.05f, 0.007f, 0.05f));
-            Part(root, PrimitiveType.Cylinder, DarkGrip, new Vector3(0.045f, 0.001f, 0.06f), Quaternion.identity, new Vector3(0.05f, 0.007f, 0.05f));
-            Part(root, PrimitiveType.Cube, Steel, new Vector3(0f, 0f, 0.06f), Quaternion.identity, new Vector3(0.03f, 0.008f, 0.008f));
-            return root;
-        }
+    public static GameObject BuildCuffs()
+    {
+        return SecurityGearModels.Build(SecurityGearModels.CuffsFile, "Cuffs") ?? Fallback("Cuffs", new Color(0.75f, 0.76f, 0.78f));
+    }
 
-        // Grip down from the origin, the body forward along +Z, a dark cartridge at the front.
-        Part(root, PrimitiveType.Cube, DarkGrip, new Vector3(0f, -0.04f, -0.01f), Quaternion.Euler(-15f, 0f, 0f), new Vector3(0.03f, 0.09f, 0.035f));
-        Part(root, PrimitiveType.Cube, TaserBody, new Vector3(0f, 0.01f, 0.06f), Quaternion.identity, new Vector3(0.04f, 0.045f, 0.16f));
-        Part(root, PrimitiveType.Cube, DarkGrip, new Vector3(0f, 0.01f, 0.155f), Quaternion.identity, new Vector3(0.045f, 0.05f, 0.04f));
-
-        var tip = new GameObject("Muzzle");
-        tip.transform.SetParent(root.transform, false);
-        tip.transform.localPosition = new Vector3(0f, 0.01f, 0.18f);
-        muzzle = tip.transform;
+    /// <summary>A plain box in the item's colour, for when its model is missing, so the item still shows.</summary>
+    private static GameObject Fallback(string name, Color color)
+    {
+        var root = new GameObject(name);
+        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.Destroy(box.GetComponent<Collider>());
+        box.transform.SetParent(root.transform, false);
+        box.transform.localPosition = new Vector3(0f, 0f, 0.08f);
+        box.transform.localScale = new Vector3(0.04f, 0.05f, 0.16f);
+        box.GetComponent<MeshRenderer>().material.color = color;
         return root;
-    }
-
-    private static void Part(GameObject root, PrimitiveType type, Color color, Vector3 position, Quaternion rotation, Vector3 scale)
-    {
-        var part = GameObject.CreatePrimitive(type);
-        Object.Destroy(part.GetComponent<Collider>());
-        part.transform.SetParent(root.transform, false);
-        part.transform.localPosition = position;
-        part.transform.localRotation = rotation;
-        part.transform.localScale = scale;
-
-        var renderer = part.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = MaterialFor(color);
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-    }
-
-    private static Material MaterialFor(Color color)
-    {
-        if (_materials.TryGetValue(color, out var material) && material != null) return material;
-
-        var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-        material = new Material(shader) { name = "TRC_SecurityGear" };
-        material.color = color;
-        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-        _materials[color] = material;
-        return material;
     }
 
     // ------------------------------------------------------------------ taser shot
@@ -127,95 +198,116 @@ public static class SecurityGearView
         if (payload == null || payload.i != Equipment.Taser) return;
 
         Vector3 to = new Vector3(payload.x, payload.y, payload.z);
-        Vector3 from = to;
-        if (Muzzles.TryGetValue(payload.c, out var muzzle) && muzzle != null) from = muzzle.position;
+        Tasers.TryGetValue(payload.c, out var taser);
+        if (taser != null && taser.Root == null) taser = null;
+
+        Vector3 from;
+        if (taser != null)
+        {
+            taser.Fire();
+            from = (taser.PortTop + taser.PortBottom) * 0.5f;
+        }
         else
         {
             var player = PlayerRegistry.GetPlayerByClientId(payload.c);
-            if (player != null && player.PlayerBody != null) from = player.PlayerBody.transform.position + Vector3.up * 1.2f;
+            if (player == null || player.PlayerBody == null) return;
+            from = player.PlayerBody.transform.position + Vector3.up * 1.2f;
         }
 
-        if ((to - from).sqrMagnitude < 0.01f) return;
+        float distance = Vector3.Distance(from, to);
+        if (distance < 0.05f) return;
 
         EnsureFxRoot();
-        var wire = new Wire
+        Vector3 spread = Vector3.up * (ProbeSpread * 0.5f);
+        var shot = new Shot
         {
-            Lines = new[]
-            {
-                NewLine(),
-                NewLine(),
-            },
-            From = from,
-            To = to,
             Born = Time.time,
+            FlightSeconds = distance / ProbeSpeed,
         };
-        _wires.Add(wire);
-        Place(wire);
+        shot.Probes.Add(NewProbe(taser?.PortTopTransform, taser != null ? taser.PortTop : from, to + spread));
+        shot.Probes.Add(NewProbe(taser?.PortBottomTransform, taser != null ? taser.PortBottom : from, to - spread));
+        _shots.Add(shot);
+        Place(shot);
 
         _buzz ??= BuildBuzz();
         GunAudio.Play(_buzz, from, 1f, 0.5f, 45f);
         if (payload.hit) GunAudio.Play(_buzz, to, 0.8f, 0.6f, 45f);
     }
 
-    /// <summary>Called every frame by the runner: re-jitters the wires and drops the old ones.</summary>
+    private static Probe NewProbe(Transform port, Vector3 from, Vector3 to)
+    {
+        var model = SecurityGearModels.Build(SecurityGearModels.ProbeFile, "TaserProbe");
+        if (model != null) model.transform.SetParent(_fxRoot.transform, false);
+
+        var go = new GameObject("TaserWire");
+        go.transform.SetParent(_fxRoot.transform, false);
+        var wire = go.AddComponent<LineRenderer>();
+        wire.sharedMaterial = WireMaterial();
+        wire.positionCount = WirePoints;
+        wire.useWorldSpace = true;
+        wire.widthMultiplier = WireWidth;
+        wire.shadowCastingMode = ShadowCastingMode.Off;
+        wire.receiveShadows = false;
+
+        return new Probe
+        {
+            Model = model,
+            Port = port,
+            PortPosition = from,
+            From = from,
+            To = to,
+            Wire = wire,
+        };
+    }
+
+    /// <summary>Called every frame by the runner: flies the probes, redraws the wires, drops finished shots.</summary>
     public static void Tick()
     {
-        for (int i = _wires.Count - 1; i >= 0; i--)
+        for (int i = _shots.Count - 1; i >= 0; i--)
         {
-            var wire = _wires[i];
-            if (Time.time - wire.Born < WireSeconds)
+            var shot = _shots[i];
+            if (Time.time - shot.Born < shot.FlightSeconds + ProbeLinger)
             {
-                Place(wire);
+                Place(shot);
                 continue;
             }
 
-            foreach (var line in wire.Lines)
-                if (line != null) Object.Destroy(line.gameObject);
-            _wires.RemoveAt(i);
+            DestroyShot(shot);
+            _shots.RemoveAt(i);
         }
     }
 
-    /// <summary>Two wires a few centimetres apart, each with a slight sag and fresh jitter.</summary>
-    private static void Place(Wire wire)
+    private static void Place(Shot shot)
     {
-        Vector3 along = wire.To - wire.From;
-        Vector3 side = Vector3.Cross(along.normalized, Vector3.up);
-        if (side.sqrMagnitude < 0.0001f) side = Vector3.right;
-        side.Normalize();
+        float t = shot.FlightSeconds > 0f ? Mathf.Clamp01((Time.time - shot.Born) / shot.FlightSeconds) : 1f;
 
-        float fade = 1f - (Time.time - wire.Born) / WireSeconds;
-        for (int l = 0; l < wire.Lines.Length; l++)
+        foreach (var probe in shot.Probes)
         {
-            var line = wire.Lines[l];
-            if (line == null) continue;
+            // The wire stays on the port as the officer moves; the probe flies on from where it left.
+            if (probe.Port != null) probe.PortPosition = probe.Port.position;
 
-            Vector3 offset = side * (l == 0 ? -0.025f : 0.025f);
+            Vector3 direction = probe.To - probe.From;
+            Vector3 tail = probe.From + direction * t;
+            if (probe.Model != null && direction.sqrMagnitude > 0.0001f)
+                probe.Model.transform.SetPositionAndRotation(tail, Quaternion.LookRotation(direction.normalized));
+
+            Vector3 span = tail - probe.PortPosition;
+            float sag = Mathf.Min(WireMaxSag, span.magnitude * WireSagPerMetre);
             for (int p = 0; p < WirePoints; p++)
             {
-                float t = p / (WirePoints - 1f);
-                Vector3 point = wire.From + along * t + offset * (1f - t);
-                point += Vector3.down * (Mathf.Sin(t * Mathf.PI) * 0.08f);
-                if (p > 0 && p < WirePoints - 1) point += Random.insideUnitSphere * WireJitter;
-                line.SetPosition(p, point);
+                float u = p / (WirePoints - 1f);
+                probe.Wire.SetPosition(p, probe.PortPosition + span * u + Vector3.down * (4f * sag * u * (1f - u)));
             }
-
-            line.widthMultiplier = WireWidth * Mathf.Max(0.2f, fade);
         }
     }
 
-    private static LineRenderer NewLine()
+    private static void DestroyShot(Shot shot)
     {
-        var go = new GameObject("TaserWire");
-        go.transform.SetParent(_fxRoot.transform, false);
-
-        var line = go.AddComponent<LineRenderer>();
-        line.sharedMaterial = WireMaterial();
-        line.positionCount = WirePoints;
-        line.useWorldSpace = true;
-        line.widthMultiplier = WireWidth;
-        line.shadowCastingMode = ShadowCastingMode.Off;
-        line.receiveShadows = false;
-        return line;
+        foreach (var probe in shot.Probes)
+        {
+            if (probe.Model != null) Object.Destroy(probe.Model);
+            if (probe.Wire != null) Object.Destroy(probe.Wire.gameObject);
+        }
     }
 
     private static Material WireMaterial()
@@ -262,24 +354,19 @@ public static class SecurityGearView
         return clip;
     }
 
-    /// <summary>Drops the wires in flight. The runner calls this when it goes away.</summary>
+    /// <summary>Drops the shots in flight. The runner calls this when it goes away.</summary>
     public static void ClearFx()
     {
-        foreach (var wire in _wires)
-        foreach (var line in wire.Lines)
-            if (line != null) Object.Destroy(line.gameObject);
-        _wires.Clear();
-        Muzzles.Clear();
+        foreach (var shot in _shots) DestroyShot(shot);
+        _shots.Clear();
+        Tasers.Clear();
     }
 
-    /// <summary>Plugin disable: frees the shared materials, the clip and the fx root.</summary>
+    /// <summary>Plugin disable: frees the models, the wire material, the clip and the fx root.</summary>
     public static void Teardown()
     {
         ClearFx();
-
-        foreach (var material in _materials.Values)
-            if (material != null) Object.Destroy(material);
-        _materials.Clear();
+        SecurityGearModels.Teardown();
 
         if (_wireMaterial != null) Object.Destroy(_wireMaterial);
         _wireMaterial = null;
