@@ -63,10 +63,11 @@ public static class HubWater
         }
         // Deep, a little green, mostly see-through at the bottom of the alpha the map gave it.
         Color c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
-        var deep = new Color(c.r * 0.7f, c.g * 0.8f, c.b * 0.85f, Mathf.Clamp(c.a + 0.15f, 0.55f, 0.85f));
+        // Clear enough to see the koi: in game 0.55-0.85 alpha with strong ripples read as dark chrome.
+        var deep = new Color(c.r * 0.85f, c.g * 0.95f, c.b * 0.9f, Mathf.Clamp(c.a - 0.05f, 0.35f, 0.6f));
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", deep);
         m.color = deep;
-        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.93f);
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.82f);
         if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
         m.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
         m.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
@@ -76,14 +77,14 @@ public static class HubWater
         if (m.HasProperty("_BumpMap"))
         {
             m.SetTexture("_BumpMap", tex);
-            m.SetFloat("_BumpScale", 0.45f);
+            m.SetFloat("_BumpScale", 0.2f);
             m.EnableKeyword("_NORMALMAP");
             m.SetTextureScale("_BaseMap", Vector2.one * 0.35f);
         }
         if (m.HasProperty("_DetailNormalMap"))
         {
             m.SetTexture("_DetailNormalMap", tex);
-            m.SetFloat("_DetailNormalMapScale", 0.35f);
+            m.SetFloat("_DetailNormalMapScale", 0.15f);
             if (m.HasProperty("_DetailAlbedoMapScale")) m.SetFloat("_DetailAlbedoMapScale", 0f);
             m.EnableKeyword("_DETAIL_MULX2");
             m.SetTextureScale("_DetailAlbedoMap", Vector2.one * 0.9f);

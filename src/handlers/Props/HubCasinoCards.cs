@@ -17,9 +17,10 @@ namespace ToastersRinkCompanion.handlers;
 public static class HubCasinoCards
 {
     /// <summary>A card on the felt, a little over real size so it reads from a stool.</summary>
-    private const float CardW = 0.085f;
-    private const float CardH = 0.119f;
-    private const float Lift = 0.004f;
+    private const float CardW = 0.11f;
+    private const float CardH = 0.154f;
+    /// <summary>Above the chip stacks' base: the felt is padded, and cards flush with it were hidden (seen in game 2026-12-24).</summary>
+    private const float Lift = 0.025f;
 
     private class Spot
     {
@@ -214,6 +215,15 @@ public static class HubCasinoCards
             _deck.mainTexture = atlas;
             _deck.color = Color.white;
             if (_deck.HasProperty("_Smoothness")) _deck.SetFloat("_Smoothness", 0.3f);
+            // A little of the card's own picture as glow, so faces read as white in the dim casino
+            // (lit only, they came out grey in game).
+            if (_deck.HasProperty("_EmissionMap"))
+            {
+                _deck.SetTexture("_EmissionMap", atlas);
+                _deck.SetColor("_EmissionColor", Color.white * 0.45f);
+                _deck.EnableKeyword("_EMISSION");
+                _deck.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
             // Cut out the rounded corners.
             if (_deck.HasProperty("_AlphaClip"))
             {

@@ -590,7 +590,7 @@ public static class HubCasino
             card.style.height = small ? 64 : 87;
             card.style.backgroundImage = new StyleBackground(sprite);
             // Small cards fan out overlapping, so a five-card hand fits its seat; the corner index stays visible.
-            card.style.marginRight = small ? -16 : 4;
+            card.style.marginRight = small ? -8 : 4;
             return card;
         }
         if (code == null || code.Length < 2 || code == "??")

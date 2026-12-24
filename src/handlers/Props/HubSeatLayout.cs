@@ -10,7 +10,7 @@ namespace ToastersRinkCompanion.handlers;
 /// Seats are found by object name prefix (the builder names every bench Bench_*, and the listening
 /// room's furniture Room_*). Each kind lists its seat height and seating slots in the builder's
 /// Blender units, in the object's own frame: x along the seat, y front to back (+y is the front), z up.
-/// The bundle is built with bakeAxisConversion, so a Blender (x, y, z) is Unity local (-x, z, -y);
+/// Which Unity local axes a Blender (x, y, z) lands on depends on how the hall was built (see Local);
 /// the object's transform carries its placement and HUMAN scale.
 ///
 /// A two-sided seat (a backless bench, a pouf) is sat on facing whichever side the sitter came from.
@@ -194,14 +194,26 @@ public static class HubSeatLayout
     }
 
     /// <summary>Unity local point for a Blender-frame point on the seat object.</summary>
-    private static Vector3 Local(float bx, float by, float bz) => new Vector3(-bx, bz, -by);
+    /// <summary>
+    /// The seat object's own (Unity local) point for a Blender-frame point on it. Halls come two ways: built
+    /// with bakeAxisConversion, a Blender (x, y, z) is Unity local (-x, z, -y) and the object's own up is +y;
+    /// without it (the hub's bundle since the room props, seen in game 2026-12-24 as a stool turned
+    /// (90, 270, 0)), it is (x, y, -z) and the object's own up is -z. The object's axes say which.
+    /// </summary>
+    private static Vector3 Local(Transform t, float bx, float by, float bz)
+    {
+        if (Vector3.Dot(t.up, Vector3.up) > 0.7f) return new Vector3(-bx, bz, -by);
+        if (Vector3.Dot(-t.forward, Vector3.up) > 0.7f) return new Vector3(bx, by, -bz);
+        if (Vector3.Dot(t.forward, Vector3.up) > 0.7f) return new Vector3(bx, -by, bz);
+        return new Vector3(-bx, bz, -by);
+    }
 
     /// <summary>The seat's front in world space, flat: Blender +y.</summary>
     public static Vector3 Front(Seat seat)
     {
         Vector3 f = seat.IsMarker
             ? (seat.Look != null ? seat.Look.position - seat.Root.position : Vector3.forward)
-            : seat.Root.TransformDirection(Local(0f, seat.Kind.FrontY, 0f));
+            : seat.Root.TransformDirection(Local(seat.Root, 0f, seat.Kind.FrontY, 0f));
         f.y = 0f;
         return f.sqrMagnitude > 1e-6f ? f.normalized : Vector3.forward;
     }
@@ -211,7 +223,7 @@ public static class HubSeatLayout
     {
         if (seat.IsMarker) return seat.Root.position + Vector3.up * HipAboveSeat;
         var s = seat.Kind.Slots[slot];
-        return seat.Root.TransformPoint(Local(s.x, s.y, seat.Kind.SeatHeight)) + Vector3.up * HipAboveSeat;
+        return seat.Root.TransformPoint(Local(seat.Root, s.x, s.y, seat.Kind.SeatHeight)) + Vector3.up * HipAboveSeat;
     }
 
     /// <summary>

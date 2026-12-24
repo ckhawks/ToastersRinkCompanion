@@ -20,7 +20,8 @@ namespace ToastersRinkCompanion.handlers;
 /// </summary>
 public static class CasinoDealers
 {
-    private const float ArmRaiseSign = 1f;
+    // Seen in game 2026-12-24: +1 swung the arm up beside his head, so a raise is a negative turn here.
+    private const float ArmRaiseSign = -1f;
 
     private class Dealer
     {
@@ -97,6 +98,19 @@ public static class CasinoDealers
 
     public static void Detach() => _dealers.Clear();
 
+    /// <summary>
+    /// Which way a prop faces, flat. Props face Blender -Y; that is Unity local +z in a hall built with
+    /// bakeAxisConversion (the object's own up is +y), and local -y in one built without it (own up -z),
+    /// as the hub's bundle is (HubSeatLayout.Local).
+    /// </summary>
+    private static Vector3 Front(Transform t)
+    {
+        Vector3 local = Vector3.Dot(t.up, Vector3.up) > 0.7f ? Vector3.forward : Vector3.down;
+        Vector3 f = t.TransformDirection(local);
+        f.y = 0f;
+        return f.sqrMagnitude > 1e-6f ? f.normalized : Vector3.forward;
+    }
+
     /// <summary>A new view of a table: queue a deal toward every seat that got cards, note whose turn it is.</summary>
     public static void OnView(HubCasino.TableView v)
     {
@@ -146,7 +160,7 @@ public static class CasinoDealers
                 {
                     Vector3 dir = look.position - d.Head.position;
                     dir.y = 0f;
-                    Vector3 fwd = d.Body.TransformDirection(Vector3.forward);
+                    Vector3 fwd = Front(d.Body);
                     fwd.y = 0f;
                     float yaw = Mathf.Clamp(Vector3.SignedAngle(fwd, dir, Vector3.up), -40f, 40f);
                     want = Quaternion.AngleAxis(yaw, d.Head.parent.InverseTransformDirection(Vector3.up)) * d.HeadRest;
@@ -177,12 +191,12 @@ public static class CasinoDealers
                 }
                 else
                 {
-                    armR = 55f * Mathf.Sin(f * Mathf.PI);
+                    armR = 40f * Mathf.Sin(f * Mathf.PI);
                     if (d.GestureTarget != null)
                     {
                         Vector3 dir = d.GestureTarget.position - d.Body.position;
                         dir.y = 0f;
-                        Vector3 fwd = d.Body.TransformDirection(Vector3.forward);
+                        Vector3 fwd = Front(d.Body);
                         fwd.y = 0f;
                         swing = Mathf.Clamp(Vector3.SignedAngle(fwd, dir, Vector3.up), -60f, 60f) * Mathf.Sin(f * Mathf.PI);
                     }
@@ -197,9 +211,14 @@ public static class CasinoDealers
             // A little idle sway so he never freezes.
             float idle = 3f * Mathf.Sin(t * 1.1f + d.Seed);
             if (d.ArmR != null)
-                d.ArmR.localRotation = d.ArmRRest * Quaternion.Euler(ArmRaiseSign * (armR + idle), 0f, 0f) * Quaternion.Euler(0f, swing * 0.5f, 0f);
+            {
+                // Raise about the arm's own sideways axis (Blender x is Unity local x either way the hall is built),
+                // then turn the raised arm about the real vertical toward the seat.
+                Vector3 vertical = d.ArmR.parent != null ? d.ArmR.parent.InverseTransformDirection(Vector3.up) : Vector3.up;
+                d.ArmR.localRotation = Quaternion.AngleAxis(swing * 0.5f, vertical) * d.ArmRRest * Quaternion.AngleAxis(ArmRaiseSign * (armR + idle), Vector3.right);
+            }
             if (d.ArmL != null)
-                d.ArmL.localRotation = d.ArmLRest * Quaternion.Euler(ArmRaiseSign * (armL - idle), 0f, 0f);
+                d.ArmL.localRotation = d.ArmLRest * Quaternion.AngleAxis(ArmRaiseSign * (armL - idle), Vector3.right);
         }
     }
 }

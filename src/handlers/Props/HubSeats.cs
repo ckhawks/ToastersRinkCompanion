@@ -243,8 +243,44 @@ public class SeatPoser : MonoBehaviour
         if (jump || use) HubSeats.SendStand();
     }
 
+    /// <summary>Sitters' sticks, hidden while they sit (a stick lying across the table got in the way), with what each renderer was.</summary>
+    private readonly Dictionary<ulong, (Stick Stick, Renderer[] Renderers, bool[] WasEnabled)> _hiddenSticks = new();
+    private readonly List<ulong> _shown = new();
+
+    private void HideSticks()
+    {
+        foreach (var clientId in HubSeats.Sitters)
+        {
+            var player = PlayerRegistry.GetPlayerByClientId(clientId);
+            var stick = player != null ? player.Stick : null;
+            if (stick == null) continue;
+            if (_hiddenSticks.TryGetValue(clientId, out var had) && had.Stick == stick) continue;
+            var renderers = stick.GetComponentsInChildren<Renderer>(true);
+            var was = new bool[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                was[i] = renderers[i].enabled;
+                renderers[i].enabled = false;
+            }
+            _hiddenSticks[clientId] = (stick, renderers, was);
+        }
+        _shown.Clear();
+        foreach (var kv in _hiddenSticks)
+            if (!HubSeats.IsSitting(kv.Key)) _shown.Add(kv.Key);
+        foreach (var clientId in _shown) ShowStick(clientId);
+    }
+
+    private void ShowStick(ulong clientId)
+    {
+        if (!_hiddenSticks.TryGetValue(clientId, out var entry)) return;
+        for (int i = 0; i < entry.Renderers.Length; i++)
+            if (entry.Renderers[i] != null) entry.Renderers[i].enabled = entry.WasEnabled[i];
+        _hiddenSticks.Remove(clientId);
+    }
+
     private void LateUpdate()
     {
+        HideSticks();
         foreach (var clientId in HubSeats.Sitters)
         {
             if (_poses.ContainsKey(clientId)) continue;
@@ -323,6 +359,7 @@ public class SeatPoser : MonoBehaviour
     /// <summary>Puts every groin back as it was.</summary>
     public void RestoreAll()
     {
+        foreach (var clientId in new List<ulong>(_hiddenSticks.Keys)) ShowStick(clientId);
         foreach (var pose in _poses.Values)
         {
             if (pose.Groin == null) continue;

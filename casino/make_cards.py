@@ -514,8 +514,35 @@ def back_europa_twin():
     return finish(img)
 
 
+def back_europa_dark():
+    """Shade instead of light: a black glow in from the card's edge under a hairline frame."""
+    img = europa_base()
+    edge_glow(img, (0, 0, 0, 200), 0, 12, 10)
+    back_frame(img, (255, 255, 255, 140), 8, 1)
+    return finish(img)
+
+
+def back_europa_dark_deep():
+    """A heavier black edge with no frame line, so the card darkens toward its rim and the mark floats."""
+    img = europa_base()
+    edge_glow(img, (0, 0, 0, 235), 0, 22, 14)
+    return finish(img)
+
+
+def back_europa_dark_lit():
+    """A black glow in from the edge, then a crisp white line just inside it."""
+    img = europa_base()
+    edge_glow(img, (0, 0, 0, 220), 0, 14, 9)
+    edge_glow(img, (255, 255, 255, 120), 10, 2, 2)
+    back_frame(img, (255, 255, 255, 220), 10, 1)
+    return finish(img)
+
+
 BACKS = {
     "europa": back_europa,
+    "europa_dark": back_europa_dark,
+    "europa_dark_deep": back_europa_dark_deep,
+    "europa_dark_lit": back_europa_dark_lit,
     "europa_glow": back_europa_glow,
     "europa_lit": back_europa_lit,
     "europa_orange": back_europa_orange,
