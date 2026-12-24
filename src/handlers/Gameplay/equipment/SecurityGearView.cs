@@ -63,7 +63,9 @@ public static class SecurityGearView
 
         private readonly Transform _cartridge;
         private readonly Transform _trigger;
+        private readonly Vector3 _triggerRestPosition;
         private readonly Quaternion _triggerRest;
+        private readonly Vector3 _triggerPivot;
         private readonly Material _display;
         private readonly Transform _probeTop;
         private readonly Transform _probeBottom;
@@ -75,7 +77,13 @@ public static class SecurityGearView
             Root = root;
             _cartridge = SecurityGearModels.Part(root, SecurityGearModels.TaserCartridge);
             _trigger = SecurityGearModels.Part(root, SecurityGearModels.TaserTrigger);
-            if (_trigger != null) _triggerRest = _trigger.localRotation;
+            if (_trigger != null)
+            {
+                _triggerRestPosition = _trigger.localPosition;
+                _triggerRest = _trigger.localRotation;
+                _triggerPivot = SecurityGearModels.PartPivot(SecurityGearModels.TaserFile, SecurityGearModels.TaserTrigger)
+                                ?? _triggerRestPosition;
+            }
             _probeTop = root.transform.Find(SecurityGearModels.TaserProbeTop);
             _probeBottom = root.transform.Find(SecurityGearModels.TaserProbeBottom);
 
@@ -111,8 +119,11 @@ public static class SecurityGearView
 
             if (_trigger != null)
             {
+                // Turned about the trigger's hinge, its bottom swinging back toward the grip.
                 float pull = since < TriggerPullSeconds ? 1f - since / TriggerPullSeconds : 0f;
-                _trigger.localRotation = _triggerRest * Quaternion.Euler(-TriggerPullDegrees * pull, 0f, 0f);
+                var turn = Quaternion.Euler(-TriggerPullDegrees * pull, 0f, 0f);
+                _trigger.localPosition = _triggerPivot + turn * (_triggerRestPosition - _triggerPivot);
+                _trigger.localRotation = turn * _triggerRest;
             }
 
             if (_display != null)

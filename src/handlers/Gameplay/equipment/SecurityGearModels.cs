@@ -43,6 +43,7 @@ public static class SecurityGearModels
     {
         public GameObject Root;
         public Dictionary<string, Vector3> Anchors;
+        public Dictionary<string, Vector3> PartOrigins;
     }
 
     private static readonly Dictionary<string, Prototype> _prototypes = new();
@@ -78,6 +79,17 @@ public static class SecurityGearModels
         return root;
     }
 
+    /// <summary>
+    /// A split-off part's pivot (its node's origin in Blender), in the same space as the part's
+    /// local position. Null when the model or the part isn't loaded.
+    /// </summary>
+    public static Vector3? PartPivot(string file, string node)
+    {
+        if (!_prototypes.TryGetValue(file, out var prototype) || prototype.PartOrigins == null) return null;
+        if (!prototype.PartOrigins.TryGetValue(node, out var origin)) return null;
+        return origin;
+    }
+
     /// <summary>A split-off part of a built copy, by its node name.</summary>
     public static Transform Part(GameObject built, string node)
     {
@@ -106,6 +118,7 @@ public static class SecurityGearModels
             {
                 Root = loaded.Root,
                 Anchors = loaded.Anchors ?? new Dictionary<string, Vector3>(),
+                PartOrigins = loaded.PartOrigins ?? new Dictionary<string, Vector3>(),
             };
             _prototypes[file] = prototype;
             Plugin.Log($"Equipment loaded {file} ({loaded.Bounds.size.z:F2} m long)");

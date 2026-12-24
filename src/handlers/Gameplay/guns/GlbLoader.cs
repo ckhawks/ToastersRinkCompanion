@@ -66,6 +66,12 @@ public static class GlbLoader
         /// models that mark where runtime pieces go.
         /// </summary>
         public Dictionary<string, Vector3> Anchors;
+
+        /// <summary>
+        /// Model-space origin of each split-off part's own node (its pivot in Blender), for parts that
+        /// turn about a hinge rather than their middle.
+        /// </summary>
+        public Dictionary<string, Vector3> PartOrigins;
     }
 
     /// <summary>Merge groups: everything else is 0, and split-off part i is i + 1.</summary>
@@ -76,6 +82,7 @@ public static class GlbLoader
         public Vector3? Muzzle;
         public Vector3? Ejection;
         public readonly Dictionary<string, Vector3> Anchors = new();
+        public readonly Dictionary<string, Vector3> PartOrigins = new();
     }
 
     private class Batch
@@ -238,6 +245,7 @@ public static class GlbLoader
             Part = part,
             Parts = parts,
             Anchors = markers.Anchors,
+            PartOrigins = markers.PartOrigins,
         };
     }
 
@@ -266,7 +274,11 @@ public static class GlbLoader
         if (name != null)
         {
             int partIndex = walk.PartNodes.IndexOf(name);
-            if (partIndex >= 0) group = partIndex + 1;
+            if (partIndex >= 0)
+            {
+                group = partIndex + 1;
+                markers.PartOrigins[name] = world.MultiplyPoint3x4(Vector3.zero);
+            }
         }
 
         if (name != null)
