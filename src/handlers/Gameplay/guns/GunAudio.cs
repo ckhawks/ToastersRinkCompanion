@@ -66,6 +66,16 @@ public static class GunAudio
         _host = null;
         _pool = null;
         _ui = null;
+        _next = 0;
+
+        // The synthesized clips are rebuilt on demand. Null them after destroying: ??= does
+        // not see a destroyed Unity object as null.
+        if (_clip != null) Object.Destroy(_clip);
+        if (_hitTick != null) Object.Destroy(_hitTick);
+        if (_killChime != null) Object.Destroy(_killChime);
+        _clip = null;
+        _hitTick = null;
+        _killChime = null;
     }
 
     /// <summary>Sum of decaying sines: (frequency, start seconds, decay rate, amplitude) each.</summary>

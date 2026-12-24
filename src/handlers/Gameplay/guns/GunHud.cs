@@ -399,6 +399,26 @@ public static class GunHud
         _hitBorn = -999f;
     }
 
+    /// <summary>Plugin disable: removes the HUD, destroys its generated textures and resets its state.</summary>
+    public static void Teardown()
+    {
+        Hide();
+
+        if (_vignetteTexture != null) Object.Destroy(_vignetteTexture);
+        if (_arcTexture != null) Object.Destroy(_arcTexture);
+        _vignetteTexture = null;
+        _arcTexture = null;
+        _arcBaseline = 0;
+
+        _armed = true;
+        _killedBy = null;
+        _respawnAt = 0f;
+        _reloadStart = 0f;
+        _hitKill = false;
+        _killPendingUntil = 0f;
+        _crosshairShown = false;
+    }
+
     // ------------------------------------------------------------------ inputs
 
     public static void SetHealth(int health, float max, bool dead, float respawnIn)

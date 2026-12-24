@@ -54,16 +54,28 @@ public static class GlbLoader
         /// middle of its geometry. Null when no part node was asked for or found.
         /// </summary>
         public Transform Part;
+
+        /// <summary>
+        /// Every split-off part by node name, the one in <see cref="Part"/> included. Each is
+        /// re-centred on its own geometry the same way.
+        /// </summary>
+        public Dictionary<string, Transform> Parts;
+
+        /// <summary>
+        /// Model-space position of every named node without a mesh (Blender empties), for
+        /// models that mark where runtime pieces go.
+        /// </summary>
+        public Dictionary<string, Vector3> Anchors;
     }
 
-    /// <summary>Merge groups: everything else, and the split-off part.</summary>
+    /// <summary>Merge groups: everything else is 0, and split-off part i is i + 1.</summary>
     private const int GroupMain = 0;
-    private const int GroupPart = 1;
 
     private class Markers
     {
         public Vector3? Muzzle;
         public Vector3? Ejection;
+        public readonly Dictionary<string, Vector3> Anchors = new();
     }
 
     private class Batch
@@ -74,8 +86,14 @@ public static class GlbLoader
     }
 
     /// <param name="partNode">Node to keep as its own movable child, or null.</param>
+    /// <param name="partNodes">More nodes to keep as movable children, each on its own.</param>
     /// <param name="hiddenNodes">Nodes left out entirely, with their children.</param>
-    public static LoadedModel Load(string path, Shader shader, string partNode = null, ICollection<string> hiddenNodes = null)
+    /// <param name="deform">
+    /// Optional per-vertex reshape, given the name of the node that owns the mesh and the vertex's
+    /// model-space position, returning the new position. Runs before meshes are merged.
+    /// </param>
+    public static LoadedModel Load(string path, Shader shader, string partNode = null, ICollection<string> hiddenNodes = null,
+        Func<string, Vector3, Vector3> deform = null, IList<string> partNodes = null)
     {
         byte[] bytes = File.ReadAllBytes(path);
 
@@ -107,10 +125,15 @@ public static class GlbLoader
 
         var batches = new Dictionary<(int Group, int Material), Batch>();
         var markers = new Markers();
+        var partNames = new List<string>();
+        if (partNode != null) partNames.Add(partNode);
+        if (partNodes != null) partNames.AddRange(partNodes);
+
         var walk = new Walk
         {
-            PartNode = partNode,
+            PartNodes = partNames,
             Hidden = hiddenNodes,
+            Deform = deform,
         };
 
         // Walk from the scene roots so parent transforms are composed in order.
@@ -133,36 +156,44 @@ public static class GlbLoader
         bool hasBounds = false;
         var bounds = new Bounds();
 
-        // The part is re-centred on its own middle so it can be moved and turned about it.
-        Transform part = null;
-        Vector3 partCentre = Vector3.zero;
-        if (HasGroup(batches.Keys, GroupPart))
+        // Each part is re-centred on its own middle so it can be moved and turned about it.
+        var parts = new Dictionary<string, Transform>();
+        var partTransforms = new Dictionary<int, Transform>();
+        var partCentres = new Dictionary<int, Vector3>();
+        for (int p = 0; p < partNames.Count; p++)
         {
+            int group = p + 1;
+            if (!HasGroup(batches.Keys, group)) continue;
+
             bool first = true;
             var partBounds = new Bounds();
             foreach (var kvp in batches)
             {
-                if (kvp.Key.Group != GroupPart) continue;
-                foreach (var p in kvp.Value.Positions)
+                if (kvp.Key.Group != group) continue;
+                foreach (var v in kvp.Value.Positions)
                 {
-                    if (first) partBounds = new Bounds(p, Vector3.zero);
-                    else partBounds.Encapsulate(p);
+                    if (first) partBounds = new Bounds(v, Vector3.zero);
+                    else partBounds.Encapsulate(v);
                     first = false;
                 }
             }
 
-            partCentre = partBounds.center;
-            part = new GameObject("Part").transform;
-            part.SetParent(root.transform, false);
-            part.localPosition = partCentre;
+            var t = new GameObject(p == 0 && partNode != null ? "Part" : partNames[p]).transform;
+            t.SetParent(root.transform, false);
+            t.localPosition = partBounds.center;
+            partTransforms[group] = t;
+            partCentres[group] = partBounds.center;
+            parts[partNames[p]] = t;
         }
+        Transform part = partNode != null && partTransforms.TryGetValue(1, out var firstPart) ? firstPart : null;
 
         foreach (var kvp in batches)
         {
             var batch = kvp.Value;
             if (batch.Indices.Count == 0) continue;
 
-            bool isPart = kvp.Key.Group == GroupPart;
+            bool isPart = kvp.Key.Group != GroupMain;
+            Vector3 partCentre = isPart ? partCentres[kvp.Key.Group] : Vector3.zero;
             if (isPart)
             {
                 for (int i = 0; i < batch.Positions.Count; i++) batch.Positions[i] -= partCentre;
@@ -189,7 +220,7 @@ public static class GlbLoader
             }
 
             var piece = new GameObject(mesh.name);
-            piece.transform.SetParent(isPart ? part : root.transform, false);
+            piece.transform.SetParent(isPart ? partTransforms[kvp.Key.Group] : root.transform, false);
             piece.AddComponent<MeshFilter>().sharedMesh = mesh;
 
             int material = kvp.Key.Material;
@@ -205,13 +236,16 @@ public static class GlbLoader
             Muzzle = markers.Muzzle,
             Ejection = markers.Ejection,
             Part = part,
+            Parts = parts,
+            Anchors = markers.Anchors,
         };
     }
 
     private class Walk
     {
-        public string PartNode;
+        public List<string> PartNodes;
         public ICollection<string> Hidden;
+        public Func<string, Vector3, Vector3> Deform;
     }
 
     private static bool HasGroup(IEnumerable<(int Group, int Material)> keys, int group)
@@ -229,7 +263,11 @@ public static class GlbLoader
 
         string name = (string)node["name"];
         if (name != null && walk.Hidden != null && walk.Hidden.Contains(name)) return;
-        if (name != null && name == walk.PartNode) group = GroupPart;
+        if (name != null)
+        {
+            int partIndex = walk.PartNodes.IndexOf(name);
+            if (partIndex >= 0) group = partIndex + 1;
+        }
 
         if (name != null)
         {
@@ -237,13 +275,15 @@ public static class GlbLoader
                 markers.Muzzle = world.MultiplyPoint3x4(Vector3.zero);
             else if (name.Equals("Ejection", StringComparison.OrdinalIgnoreCase) || name.Equals("EjectionPort", StringComparison.OrdinalIgnoreCase))
                 markers.Ejection = world.MultiplyPoint3x4(Vector3.zero);
+
+            if (node["mesh"] == null) markers.Anchors[name] = world.MultiplyPoint3x4(Vector3.zero);
         }
 
         if (node["mesh"] != null)
         {
             var mesh = meshes[(int)node["mesh"]];
             foreach (var primitive in (JArray)mesh["primitives"])
-                AddPrimitive(json, bytes, binOffset, primitive, world, group, batches);
+                AddPrimitive(json, bytes, binOffset, primitive, world, group, batches, name, walk.Deform);
         }
 
         if (node["children"] is JArray children)
@@ -280,7 +320,7 @@ public static class GlbLoader
     }
 
     private static void AddPrimitive(JObject json, byte[] bytes, int binOffset, JToken primitive, Matrix4x4 world,
-        int group, Dictionary<(int Group, int Material), Batch> batches)
+        int group, Dictionary<(int Group, int Material), Batch> batches, string nodeName, Func<string, Vector3, Vector3> deform)
     {
         int mode = primitive["mode"] != null ? (int)primitive["mode"] : 4;
         if (mode != 4) return;
@@ -306,7 +346,9 @@ public static class GlbLoader
         for (int v = 0; v < vertexCount; v++)
         {
             var p = new Vector3(positions[v * 3], positions[v * 3 + 1], -positions[v * 3 + 2]);
-            batch.Positions.Add(world.MultiplyPoint3x4(p));
+            Vector3 position = world.MultiplyPoint3x4(p);
+            if (deform != null) position = deform(nodeName, position);
+            batch.Positions.Add(position);
 
             if (normals != null)
             {
@@ -401,6 +443,7 @@ public static class GlbLoader
     private static Material BuildMaterial(Shader shader, JToken source)
     {
         var material = new Material(shader);
+        if ((string)source?["name"] is string name) material.name = name;
 
         Color color = new Color(0.25f, 0.25f, 0.25f, 1f);
         float metallic = 0f;
@@ -423,6 +466,19 @@ public static class GlbLoader
         if (material.HasProperty("_Color")) material.SetColor("_Color", color);
         if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 1f - roughness);
+
+        // Self-lit surfaces (screens, indicator panels). glTF factors are linear, like the base colour.
+        if (source?["emissiveFactor"] is JArray e && e.Count >= 3 && material.HasProperty("_EmissionColor"))
+        {
+            float strength = (float?)source["extensions"]?["KHR_materials_emissive_strength"]?["emissiveStrength"] ?? 1f;
+            var emission = new Color((float)e[0], (float)e[1], (float)e[2], 1f).gamma * strength;
+            if (emission.maxColorComponent > 0f)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                material.SetColor("_EmissionColor", emission);
+            }
+        }
 
         return material;
     }

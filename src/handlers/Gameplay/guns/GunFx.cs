@@ -137,6 +137,8 @@ public sealed class GunFx
 
     private readonly ParticleSystem _sparks;
     private readonly ParticleSystem _smoke;
+    private Material _sparkMaterial;
+    private Material _smokeMaterial;
 
     private readonly MaterialPropertyBlock _block = new();
     private readonly RaycastHit[] _hits = new RaycastHit[16];
@@ -168,12 +170,27 @@ public sealed class GunFx
 
     public void Destroy()
     {
-        Object.Destroy(_root.gameObject);
+        if (_root != null) Object.Destroy(_root.gameObject);
 
         foreach (var decal in _decals)
             if (decal.Object != null) Object.Destroy(decal.Object);
 
         _decals.Clear();
+        _delayed.Clear();
+        _flashes.Clear();
+        _flashPool.Clear();
+        _tracers.Clear();
+        _tracerPool.Clear();
+        _casings.Clear();
+
+        // Materials made in the constructor; each runner builds its own set.
+        foreach (var material in _starMaterials)
+            if (material != null) Object.Destroy(material);
+        if (_plumeMaterial != null) Object.Destroy(_plumeMaterial);
+        if (_tracerMaterial != null) Object.Destroy(_tracerMaterial);
+        if (_holeMaterial != null) Object.Destroy(_holeMaterial);
+        if (_sparkMaterial != null) Object.Destroy(_sparkMaterial);
+        if (_smokeMaterial != null) Object.Destroy(_smokeMaterial);
     }
 
     // ---------------------------------------------------------------- shot
@@ -506,7 +523,8 @@ public sealed class GunFx
         renderer.renderMode = ParticleSystemRenderMode.Stretch;
         renderer.velocityScale = 0.035f;
         renderer.lengthScale = 1f;
-        renderer.sharedMaterial = GunAssets.Additive(_unlit, GunAssets.Puff, Color.white);
+        _sparkMaterial = GunAssets.Additive(_unlit, GunAssets.Puff, Color.white);
+        renderer.sharedMaterial = _sparkMaterial;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
 
         ps.Play();
@@ -563,7 +581,8 @@ public sealed class GunFx
 
         var renderer = go.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sharedMaterial = GunAssets.AlphaBlended(_unlit, GunAssets.Puff, Color.white);
+        _smokeMaterial = GunAssets.AlphaBlended(_unlit, GunAssets.Puff, Color.white);
+        renderer.sharedMaterial = _smokeMaterial;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
 
         ps.Play();

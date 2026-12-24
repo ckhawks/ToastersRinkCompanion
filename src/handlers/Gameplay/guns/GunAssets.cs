@@ -47,6 +47,57 @@ public static class GunAssets
 
     public static string Folder => Path.Combine(PrefabHelper.PluginDataDirectory, "guns");
 
+    /// <summary>
+    /// Plugin disable: destroys every clip, casing mesh and material, and texture loaded or
+    /// built here, and forgets them so a re-enable loads afresh. Run after the gun runner is
+    /// gone, since its effects draw with these.
+    /// </summary>
+    public static void Teardown()
+    {
+        var clips = new HashSet<AudioClip>(_clips.Values);
+        foreach (var set in _sets.Values)
+        {
+            if (set == null) continue;
+            foreach (var layer in new[] { set.Fp, set.Tp, set.Tail })
+                if (layer != null) clips.UnionWith(layer);
+        }
+
+        foreach (var clip in clips)
+            if (clip != null) UnityEngine.Object.Destroy(clip);
+
+        _clips.Clear();
+        _missingClips.Clear();
+        _sets.Clear();
+        _lastPick.Clear();
+
+        foreach (var casing in _casings.Values)
+        {
+            if (casing == null) continue;
+            if (casing.Mesh != null) UnityEngine.Object.Destroy(casing.Mesh);
+            if (casing.Materials == null) continue;
+            foreach (var material in casing.Materials)
+                if (material != null) UnityEngine.Object.Destroy(material);
+        }
+
+        _casings.Clear();
+        _missingCasings.Clear();
+
+        if (_stars != null)
+            foreach (var star in _stars)
+                if (star != null) UnityEngine.Object.Destroy(star);
+
+        if (_plume != null) UnityEngine.Object.Destroy(_plume);
+        if (_puff != null) UnityEngine.Object.Destroy(_puff);
+        if (_hole != null) UnityEngine.Object.Destroy(_hole);
+        if (_streak != null) UnityEngine.Object.Destroy(_streak);
+
+        _stars = null;
+        _plume = null;
+        _puff = null;
+        _hole = null;
+        _streak = null;
+    }
+
     // ------------------------------------------------------------------ audio
 
     public static AudioClip Clip(string file)
@@ -233,6 +284,10 @@ public static class GunAssets
 
             var mesh = new Mesh { name = $"casing_{file}" };
             mesh.CombineMeshes(combine, false, false);
+
+            // The per-material meshes were only needed for the combine.
+            foreach (var part in combine)
+                if (part.mesh != null) UnityEngine.Object.Destroy(part.mesh);
 
             // Centre it so it spins about its middle.
             var centre = loaded.Bounds.center;

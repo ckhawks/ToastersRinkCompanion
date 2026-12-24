@@ -538,6 +538,90 @@ public static class GunMode
         StickModifiers.Reapply();
     }
 
+    /// <summary>
+    /// Plugin disable. Lets go of the trigger (telling the server, so run it while the message
+    /// router is up), destroys the runner at once (which puts every stick back and removes
+    /// held guns, dropped magazines, effects and the HUD), then everything <see cref="Clear"/>
+    /// keeps across sessions: the loaded GLB prototypes with their meshes and materials, the
+    /// silhouette textures, the shared assets and generated textures.
+    /// </summary>
+    public static void Teardown()
+    {
+        try { ForceRelease(); }
+        catch (Exception e) { Plugin.LogError($"GunMode release failed: {e.Message}"); }
+
+        // Deactivated first so its LateUpdate cannot run again this frame against torn-down
+        // state; its OnDestroy (sticks back, held guns and effects gone) still runs at frame end.
+        if (_runnerObject != null)
+        {
+            try
+            {
+                _runnerObject.SetActive(false);
+                Object.Destroy(_runnerObject);
+            }
+            catch (Exception e) { Plugin.LogError($"GunMode runner destroy failed: {e.Message}"); }
+        }
+
+        _runnerObject = null;
+
+        try { Clear(); }
+        catch (Exception e) { Plugin.LogError($"GunMode clear failed: {e.Message}"); }
+
+        _defaultGun = null;
+        _swallowFire = false;
+        _silhouetteDone.Clear();
+
+        // In-flight silhouette tasks finish on their worker thread and are dropped: nothing
+        // pumps them once the jobs are cleared.
+        foreach (var texture in _silhouettes.Values)
+            if (texture != null) Object.Destroy(texture);
+        _silhouettes.Clear();
+
+        foreach (var entry in _models.Values)
+        {
+            if (entry?.Prototype == null) continue;
+            DestroyModelAssets(entry.Prototype);
+            Object.Destroy(entry.Prototype);
+        }
+
+        _models.Clear();
+        _failedModels.Clear();
+
+        if (_placeholderMaterial != null) Object.Destroy(_placeholderMaterial);
+        _placeholderMaterial = null;
+        _litShader = null;
+        _unlitShader = null;
+
+        try { GunHud.Teardown(); }
+        catch (Exception e) { Plugin.LogError($"GunHud teardown failed: {e.Message}"); }
+
+        try { GunMenu.Teardown(); }
+        catch (Exception e) { Plugin.LogError($"GunMenu teardown failed: {e.Message}"); }
+
+        try { GunKillfeed.Hide(); }
+        catch (Exception e) { Plugin.LogError($"GunKillfeed teardown failed: {e.Message}"); }
+
+        try { SpawnShields.Clear(); }
+        catch (Exception e) { Plugin.LogError($"SpawnShields teardown failed: {e.Message}"); }
+
+        try { GunAudio.Teardown(); }
+        catch (Exception e) { Plugin.LogError($"GunAudio teardown failed: {e.Message}"); }
+
+        try { GunAssets.Teardown(); }
+        catch (Exception e) { Plugin.LogError($"GunAssets teardown failed: {e.Message}"); }
+    }
+
+    /// <summary>The meshes and materials GlbLoader built for a prototype; destroying the GameObject leaves them.</summary>
+    private static void DestroyModelAssets(GameObject prototype)
+    {
+        foreach (var filter in prototype.GetComponentsInChildren<MeshFilter>(true))
+            if (filter.sharedMesh != null) Object.Destroy(filter.sharedMesh);
+
+        foreach (var renderer in prototype.GetComponentsInChildren<MeshRenderer>(true))
+            foreach (var material in renderer.sharedMaterials)
+                if (material != null) Object.Destroy(material);
+    }
+
     private static void ApplyState(GunStatePayload payload)
     {
         FeatureEnabled = payload.enabled;
@@ -821,6 +905,9 @@ public static class GunMode
     private static Shader _litShader;
     private static Shader _unlitShader;
 
+    /// <summary>Shared by every placeholder box drawn for a gun whose model failed to load.</summary>
+    private static Material _placeholderMaterial;
+
     private static Shader LitShader =>
         _litShader ??= Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
@@ -871,9 +958,14 @@ public static class GunMode
             box.transform.localPosition = new Vector3(0f, 0f, length * (0.5f - GripFraction));
 
             var renderer = box.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = new Material(LitShader);
-            if (renderer.sharedMaterial.HasProperty("_BaseColor"))
-                renderer.sharedMaterial.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.12f));
+            if (_placeholderMaterial == null)
+            {
+                _placeholderMaterial = new Material(LitShader);
+                if (_placeholderMaterial.HasProperty("_BaseColor"))
+                    _placeholderMaterial.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.12f));
+            }
+
+            renderer.sharedMaterial = _placeholderMaterial;
 
             muzzleLocal = new Vector3(0f, 0.03f, length * (1f - GripFraction));
             ejectionLocal = new Vector3(0.03f, 0.05f, length * 0.1f);

@@ -34,6 +34,11 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Lucide icons (ISC license, lucide.dev) for the meme board, loaded by MemeDisplay. -->
+  <ItemGroup>
+    <EmbeddedResource Include="src\handlers\Visuals\icons\*.png" LogicalName="ToastersRinkCompanion.icons.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="SharpConfig" Version="3.2.9.1" />
     <!-- net4.8 targeting pack as a NuGet package so the project also builds on
@@ -74,6 +79,12 @@
       <GunAssets Include="guns\**\*.glb;guns\**\*.wav" />
     </ItemGroup>
     <Copy SourceFiles="@(GunAssets)" DestinationFiles="@(GunAssets->'$(PluginTargetDir)\..\guns\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" Condition="'$(PluginTargetDir)' != ''" />
+
+    <!-- Meme board model, built by ToastersRinkModels/meme_board/build_meme_board.py. -->
+    <ItemGroup>
+      <MemeAssets Include="meme\*.glb" />
+    </ItemGroup>
+    <Copy SourceFiles="@(MemeAssets)" DestinationFolder="$(PluginTargetDir)\..\meme" SkipUnchangedFiles="true" Condition="'$(PluginTargetDir)' != ''" />
   </Target>
 
 </Project>

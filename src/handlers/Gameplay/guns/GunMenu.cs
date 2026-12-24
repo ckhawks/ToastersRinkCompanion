@@ -115,6 +115,14 @@ public static class GunMenu
         ModInputCapture.Release(typeof(GunMenu));
     }
 
+    /// <summary>Plugin disable: closes the menu (releasing the input capture) and forgets the pending pick.</summary>
+    public static void Teardown()
+    {
+        Hide();
+        _pending = null;
+        _hideFrame = -1;
+    }
+
     private static void Pick(GunMode.GunPayload gun)
     {
         string held = GunMode.LocalHeldId;
