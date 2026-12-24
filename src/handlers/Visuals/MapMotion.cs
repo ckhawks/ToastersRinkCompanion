@@ -10,6 +10,8 @@ namespace ToastersRinkCompanion.handlers;
 ///   hall's centre line, x = 0, is the open side), so it never clips back into it;
 /// - Sway_Limb...: one limb of a big tree, swaying from its base a little quicker and less than a
 ///   whole tree, each on its own rhythm, while the trunk (not a Sway_ object) stands still;
+/// - Sway_Gdn_Grass... and Sway_Gdn_Lavender... (garden clumps, origin at the base): a quicker, wider
+///   flutter, phased by position so gusts roll across a bed instead of every clump moving together;
 /// - anything else (small trees): a slow two-axis sway.
 /// Objects named Spin_ (the concourse's floating toaster) turn slowly about the vertical and bob.
 /// Client-side only: nothing to sync.
@@ -20,6 +22,7 @@ public class MapMotion : MonoBehaviour
     private const float SwayDegrees = 1.6f;
     private const float BannerDegrees = 3f;
     private const float LimbDegrees = 1.1f;
+    private const float GrassDegrees = 4f;
 
     private struct Swayer
     {
@@ -65,6 +68,22 @@ public class MapMotion : MonoBehaviour
             var r = new System.Random(t.name.GetHashCode() ^ seed++);
             bool banner = t.name.StartsWith(SwayPrefix + "Banner", System.StringComparison.Ordinal);
             bool limb = t.name.StartsWith(SwayPrefix + "Limb", System.StringComparison.Ordinal);
+            bool grass = t.name.StartsWith(SwayPrefix + "Gdn_Grass", System.StringComparison.Ordinal)
+                || t.name.StartsWith(SwayPrefix + "Gdn_Lavender", System.StringComparison.Ordinal);
+            if (grass)
+            {
+                // Neighbours share most of their phase (a gust travelling along x), plus a little of their own.
+                motion._swayers.Add(new Swayer
+                {
+                    Transform = t,
+                    Rest = t.rotation,
+                    Phase = t.position.x * 0.45f + t.position.z * 0.2f + (float)r.NextDouble() * 0.8f,
+                    SpeedX = 1.6f + (float)r.NextDouble() * 0.8f,
+                    SpeedZ = 1.3f + (float)r.NextDouble() * 0.7f,
+                    Degrees = GrassDegrees * (0.75f + 0.5f * (float)r.NextDouble()),
+                });
+                continue;
+            }
             // Away from the wall it hangs on: toward the hall's centre line.
             var outward = new Vector3(t.position.x > 0f ? -1f : 1f, 0f, 0f);
             motion._swayers.Add(new Swayer

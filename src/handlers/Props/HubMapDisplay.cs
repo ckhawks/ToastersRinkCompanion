@@ -188,6 +188,7 @@ public static class HubMapDisplay
         if (!ownLighting) ExpandReverb();
         if (!ownLighting) DayNight.Attach(_instance);
         else MapLighting.Attach(_instance);
+        if (!ownLighting) MoreLightsPerObject();
         _shown = name;
         if (!ownLighting) HubMinimap.Attach(_instance, portalBays);
         HubHud.Apply(!ownLighting);
@@ -373,6 +374,30 @@ public static class HubMapDisplay
             Skybox = RenderSettings.skybox,
             Reflection = RenderSettings.reflectionIntensity,
         };
+    }
+
+    private static int? _savedLightsPerObject;
+
+    /// <summary>
+    /// The game's URP lights each object with at most 4 extra lights, ranked again as the view moves, so a big
+    /// ground mesh under more lamps than that (the fishing garden's) lit only from some angles (in game
+    /// 2026-12-24). 8 is forward rendering's most. Undone with the map.
+    /// </summary>
+    private static void MoreLightsPerObject()
+    {
+        var pipeline = (GraphicsSettings.currentRenderPipeline ?? QualitySettings.renderPipeline) as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+        if (pipeline == null) return;
+        _savedLightsPerObject ??= pipeline.maxAdditionalLightsCount;
+        pipeline.maxAdditionalLightsCount = 8;
+        Plugin.Log($"Hub lights: up to {pipeline.maxAdditionalLightsCount} per object (was {_savedLightsPerObject}).");
+    }
+
+    private static void RestoreLightsPerObject()
+    {
+        if (!_savedLightsPerObject.HasValue) return;
+        var pipeline = (GraphicsSettings.currentRenderPipeline ?? QualitySettings.renderPipeline) as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+        if (pipeline != null) pipeline.maxAdditionalLightsCount = _savedLightsPerObject.Value;
+        _savedLightsPerObject = null;
     }
 
     private static void SetLighting()
@@ -575,6 +600,7 @@ public static class HubMapDisplay
         HubTravel.ClearHubPortals();
         HubVolumetrics.Disable();
         MapLighting.Detach();
+        RestoreLightsPerObject();
         if (_instance != null) UnityEngine.Object.Destroy(_instance);
         _instance = null;
         _shown = "";
