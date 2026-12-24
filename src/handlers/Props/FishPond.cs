@@ -4,78 +4,106 @@ using UnityEngine;
 namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
-/// The fishing hall's water, as a rectangle in the room's own frame (rooms/fishing_hall.py in
-/// ModelStyleKit): x across the room, y in from the door.
+/// The hub's fishable water: one or more rectangles lying on the water's surface. A cast lands in the
+/// nearest one, and an angler has to stand near one.
 ///
-/// The frame comes from the three Toy_Fish_Spot marks, whose room coordinates are fixed: spot 0 at the
-/// dock's end (0, 11.4), spots 1 and 2 at (-2.9, 5.1) and (2.9, 5.1). The water is Toy_Fish_Water_A
-/// to _B when the hall has them; halls built before those marks use fishing_hall.py's POND and
-/// WATER_Z, which these defaults copy.
+/// A map marks each rectangle with three empties on the water: Toy_Fish_Pond_&lt;n&gt;_A at one corner,
+/// _C at the next corner along one edge, and _B at the corner opposite A. Any number of rectangles may
+/// make up one irregular pond (or several ponds); they should lie over open water.
 ///
-/// A copy of Suite's gamemodes/hub/FishPond.cs: Suite checks casts against it and
+/// The first fishing hall (rooms/fishing_hall.py) has no Toy_Fish_Pond marks. For it the rectangle
+/// comes from its three Toy_Fish_Spot marks, whose room coordinates are fixed (spot 0 at the dock's
+/// end (0, 11.4), spots 1 and 2 at (-2.9, 5.1) and (2.9, 5.1)), with its Toy_Fish_Water_A/_B corners or
+/// its POND constants, and casts kept off its dock.
+///
+/// A copy of Suite's modes/hub/FishPond.cs: Suite checks casts against it and
 /// Companion aims them.
 /// </summary>
 public class FishPond
 {
-    // fishing_hall.py: POND, the dock, the spots, and the water 0.17 below the floor.
-    private const float SpotY = 5.1f;
-    private const float DefaultX0 = -4.3f;
-    private const float DefaultX1 = 4.3f;
-    private const float DefaultY0 = 6.0f;
-    private const float DefaultY1 = 15.6f;
-    private const float DefaultWaterBelowFloor = 0.17f;
-    private const float DockHalf = 0.8f;
-    private const float DockEnd = 12.0f;
+    public class Area
+    {
+        /// <summary>Corner A, on the water.</summary>
+        public Vector3 Origin;
+        /// <summary>Flat unit directions of the rectangle's edges from A.</summary>
+        public Vector3 X;
+        public Vector3 Y;
+        public float Width;
+        public float Depth;
+        public float WaterY;
+        /// <summary>The first fishing hall's dock, in this area's own coordinates (x0, y0, x1, y1), kept clear of casts.</summary>
+        public Rect? Keepout;
 
-    public Vector3 Origin;
-    public Vector3 X;
-    public Vector3 Y;
-    public float X0;
-    public float X1;
-    public float Y0;
-    public float Y1;
-    public float WaterY;
-    public float FloorY;
+        public Vector2 Local(Vector3 p)
+        {
+            Vector3 d = p - Origin;
+            return new Vector2(Vector3.Dot(d, X), Vector3.Dot(d, Y));
+        }
 
-    /// <summary>The pond in a freshly loaded hall, or null when the hall has no fishing hall.</summary>
+        public Vector3 World(Vector2 l) => new Vector3(Origin.x, WaterY, Origin.z) + X * l.x + Y * l.y;
+
+        public Vector3 Centre => World(new Vector2(Width / 2f, Depth / 2f));
+
+        public float DistanceOutside(Vector3 p)
+        {
+            Vector2 l = Local(p);
+            float dx = Mathf.Max(-l.x, 0f, l.x - Width);
+            float dy = Mathf.Max(-l.y, 0f, l.y - Depth);
+            return Mathf.Sqrt(dx * dx + dy * dy);
+        }
+
+        /// <summary>The point of this area nearest p, margin metres in from its edges and off any keep-out.</summary>
+        public Vector3 Clamp(Vector3 p, float margin)
+        {
+            Vector2 l = Local(p);
+            float m = Mathf.Min(margin, Width / 2f, Depth / 2f);
+            l.x = Mathf.Clamp(l.x, m, Width - m);
+            l.y = Mathf.Clamp(l.y, m, Depth - m);
+            if (Keepout.HasValue)
+            {
+                var k = Keepout.Value;
+                float x0 = k.xMin - margin;
+                float x1 = k.xMax + margin;
+                float y1 = k.yMax + margin;
+                if (l.x > x0 && l.x < x1 && l.y < y1)
+                {
+                    // Off whichever edge of the keep-out is nearest.
+                    float left = l.x - x0;
+                    float right = x1 - l.x;
+                    float end = y1 - l.y;
+                    if (end <= left && end <= right) l.y = y1;
+                    else if (left < right) l.x = x0;
+                    else l.x = x1;
+                }
+            }
+            return World(l);
+        }
+    }
+
+    public readonly List<Area> Areas = new();
+
+    /// <summary>The water in a freshly loaded hall, or null when it has none.</summary>
     public static FishPond Find(GameObject hall)
     {
         if (hall == null) return null;
         var marks = new Dictionary<string, Transform>();
         foreach (var t in hall.GetComponentsInChildren<Transform>(true)) marks[t.name] = t;
-        if (!marks.TryGetValue("Toy_Fish_Spot_0", out var s0)
-            || !marks.TryGetValue("Toy_Fish_Spot_1", out var s1)
-            || !marks.TryGetValue("Toy_Fish_Spot_2", out var s2))
-            return null;
 
-        Vector3 mid = (s1.position + s2.position) / 2f;
-        var pond = new FishPond
+        var pond = new FishPond();
+        for (int n = 0; n < 64; n++)
         {
-            X = Flat(s2.position - s1.position).normalized,
-            Y = Flat(s0.position - mid).normalized,
-            FloorY = mid.y,
-        };
-        pond.Origin = new Vector3(mid.x, mid.y, mid.z) - pond.Y * SpotY;
-
-        if (marks.TryGetValue("Toy_Fish_Water_A", out var a) && marks.TryGetValue("Toy_Fish_Water_B", out var b))
-        {
-            Vector2 la = pond.Local(a.position);
-            Vector2 lb = pond.Local(b.position);
-            pond.X0 = Mathf.Min(la.x, lb.x);
-            pond.X1 = Mathf.Max(la.x, lb.x);
-            pond.Y0 = Mathf.Min(la.y, lb.y);
-            pond.Y1 = Mathf.Max(la.y, lb.y);
-            pond.WaterY = a.position.y;
+            if (!marks.TryGetValue($"Toy_Fish_Pond_{n}_A", out var a)
+                || !marks.TryGetValue($"Toy_Fish_Pond_{n}_B", out var b)
+                || !marks.TryGetValue($"Toy_Fish_Pond_{n}_C", out var c))
+                continue;
+            pond.Areas.Add(FromCorners(a.position, b.position, c.position));
         }
-        else
+        if (pond.Areas.Count == 0)
         {
-            pond.X0 = DefaultX0;
-            pond.X1 = DefaultX1;
-            pond.Y0 = DefaultY0;
-            pond.Y1 = DefaultY1;
-            pond.WaterY = mid.y - DefaultWaterBelowFloor;
+            var legacy = Legacy(marks);
+            if (legacy != null) pond.Areas.Add(legacy);
         }
-        return pond;
+        return pond.Areas.Count > 0 ? pond : null;
     }
 
     private static Vector3 Flat(Vector3 v)
@@ -84,53 +112,116 @@ public class FishPond
         return v;
     }
 
-    /// <summary>A world point in the room's frame (x across, y in from the door).</summary>
-    public Vector2 Local(Vector3 p)
+    private static Area FromCorners(Vector3 a, Vector3 b, Vector3 c)
     {
-        Vector3 d = p - Origin;
-        return new Vector2(Vector3.Dot(d, X), Vector3.Dot(d, Y));
+        Vector3 x = Flat(c - a).normalized;
+        Vector3 y = Vector3.Cross(Vector3.up, x);
+        // Point Y toward B.
+        if (Vector3.Dot(Flat(b - a), y) < 0f) y = -y;
+        return new Area
+        {
+            Origin = a,
+            X = x,
+            Y = y,
+            Width = Mathf.Abs(Vector3.Dot(Flat(b - a), x)),
+            Depth = Mathf.Abs(Vector3.Dot(Flat(b - a), y)),
+            WaterY = a.y,
+        };
     }
 
-    public Vector3 World(Vector2 local, float y) => Origin + X * local.x + Y * local.y + Vector3.up * (y - Origin.y);
+    // fishing_hall.py: POND, the dock, the spots, and the water 0.17 below the floor.
+    private const float SpotY = 5.1f;
+    private const float DockHalf = 0.8f;
+    private const float DockEnd = 12.0f;
 
-    /// <summary>Whether a point is over open water, margin metres in from the rim and clear of the dock.</summary>
-    public bool OverWater(Vector3 p, float margin)
+    private static Area Legacy(Dictionary<string, Transform> marks)
     {
-        Vector2 l = Local(p);
-        if (l.x < X0 + margin || l.x > X1 - margin || l.y < Y0 + margin || l.y > Y1 - margin) return false;
-        return !(Mathf.Abs(l.x) < DockHalf + margin && l.y < DockEnd + margin);
+        if (!marks.TryGetValue("Toy_Fish_Spot_0", out var s0)
+            || !marks.TryGetValue("Toy_Fish_Spot_1", out var s1)
+            || !marks.TryGetValue("Toy_Fish_Spot_2", out var s2))
+            return null;
+        Vector3 mid = (s1.position + s2.position) / 2f;
+        Vector3 rx = Flat(s2.position - s1.position).normalized;
+        Vector3 ry = Flat(s0.position - mid).normalized;
+        Vector3 origin = mid - ry * SpotY;
+
+        Vector2 RoomLocal(Vector3 p)
+        {
+            Vector3 d = p - origin;
+            return new Vector2(Vector3.Dot(d, rx), Vector3.Dot(d, ry));
+        }
+
+        float x0 = -4.3f;
+        float x1 = 4.3f;
+        float y0 = 6.0f;
+        float y1 = 15.6f;
+        float water = mid.y - 0.17f;
+        if (marks.TryGetValue("Toy_Fish_Water_A", out var wa) && marks.TryGetValue("Toy_Fish_Water_B", out var wb))
+        {
+            Vector2 la = RoomLocal(wa.position);
+            Vector2 lb = RoomLocal(wb.position);
+            x0 = Mathf.Min(la.x, lb.x);
+            x1 = Mathf.Max(la.x, lb.x);
+            y0 = Mathf.Min(la.y, lb.y);
+            y1 = Mathf.Max(la.y, lb.y);
+            water = wa.position.y;
+        }
+        Vector3 corner = origin + rx * x0 + ry * y0;
+        return new Area
+        {
+            Origin = new Vector3(corner.x, water, corner.z),
+            X = rx,
+            Y = ry,
+            Width = x1 - x0,
+            Depth = y1 - y0,
+            WaterY = water,
+            // The dock runs up the middle from the near rim to DockEnd.
+            Keepout = Rect.MinMaxRect(-DockHalf - x0, 0f, DockHalf - x0, DockEnd - y0),
+        };
     }
 
-    /// <summary>How far a point is outside the water's rectangle, flat (0 inside it).</summary>
+    /// <summary>The area nearest a point (flat distance to its rectangle).</summary>
+    public Area Nearest(Vector3 p)
+    {
+        Area best = null;
+        float bestD = float.PositiveInfinity;
+        foreach (var a in Areas)
+        {
+            float d = a.DistanceOutside(p);
+            if (d < bestD)
+            {
+                bestD = d;
+                best = a;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>How far a point is from the nearest water, flat (0 over it).</summary>
     public float DistanceOutside(Vector3 p)
     {
-        Vector2 l = Local(p);
-        float dx = Mathf.Max(X0 - l.x, 0f, l.x - X1);
-        float dy = Mathf.Max(Y0 - l.y, 0f, l.y - Y1);
-        return Mathf.Sqrt(dx * dx + dy * dy);
+        var a = Nearest(p);
+        return a != null ? a.DistanceOutside(p) : float.PositiveInfinity;
     }
 
-    /// <summary>Whether a point stands on the dock.</summary>
-    public bool OnDock(Vector3 p)
-    {
-        Vector2 l = Local(p);
-        return Mathf.Abs(l.x) < DockHalf + 0.2f && l.y > Y0 - 1f && l.y < DockEnd + 0.2f;
-    }
+    /// <summary>The water level near a point.</summary>
+    public float WaterYNear(Vector3 p) => Nearest(p)?.WaterY ?? p.y;
 
-    /// <summary>The water point nearest p, margin metres in from the rim and off the dock.</summary>
+    /// <summary>The open-water point nearest p, margin metres in from the edges.</summary>
     public Vector3 ClampToWater(Vector3 p, float margin)
     {
-        Vector2 l = Local(p);
-        l.x = Mathf.Clamp(l.x, X0 + margin, X1 - margin);
-        l.y = Mathf.Clamp(l.y, Y0 + margin, Y1 - margin);
-        if (Mathf.Abs(l.x) < DockHalf + margin && l.y < DockEnd + margin)
+        Vector3 best = p;
+        float bestD = float.PositiveInfinity;
+        foreach (var a in Areas)
         {
-            // Off whichever dock edge is nearest.
-            float side = DockHalf + margin - Mathf.Abs(l.x);
-            float end = DockEnd + margin - l.y;
-            if (side < end) l.x = (l.x < 0f ? -1f : 1f) * (DockHalf + margin);
-            else l.y = DockEnd + margin;
+            Vector3 c = a.Clamp(p, margin);
+            float d = Flat(c - p).sqrMagnitude;
+            if (d < bestD)
+            {
+                bestD = d;
+                best = c;
+            }
         }
-        return World(l, WaterY);
+        return best;
     }
 }

@@ -77,7 +77,7 @@ public static class HubFishing
     }
 
     private static FishPond _pond;
-    private static Interactable _water;
+    private static readonly List<Interactable> _waters = new();
     private static FishingRunner _runner;
     private static Mesh _koiMesh;
     private static Material[] _koiMaterials;
@@ -111,15 +111,18 @@ public static class HubFishing
         int layer = LayerMask.NameToLayer("Interactable");
         if (layer >= 0)
         {
-            // A thin box on the water's surface: under the dock the deck blocks it, as it should.
-            var go = new GameObject("FishWaterInteract") { layer = layer };
-            Vector2 mid = new((_pond.X0 + _pond.X1) / 2f, (_pond.Y0 + _pond.Y1) / 2f);
-            go.transform.SetPositionAndRotation(_pond.World(mid, _pond.WaterY), Quaternion.LookRotation(_pond.Y, Vector3.up));
-            var box = go.AddComponent<BoxCollider>();
-            box.size = new Vector3(_pond.X1 - _pond.X0, 0.1f, _pond.Y1 - _pond.Y0);
-            _water = go.AddComponent<Interactable>();
-            _water.SetLabel(CastLabel);
-            _water.UseRequested += _ => OnUseWater();
+            // A thin box on the water's surface for each area: under a dock or bridge the deck blocks it, as it should.
+            foreach (var area in _pond.Areas)
+            {
+                var go = new GameObject("FishWaterInteract") { layer = layer };
+                go.transform.SetPositionAndRotation(area.Centre, Quaternion.LookRotation(area.Y, Vector3.up));
+                var box = go.AddComponent<BoxCollider>();
+                box.size = new Vector3(area.Width, 0.1f, area.Depth);
+                var water = go.AddComponent<Interactable>();
+                water.SetLabel(CastLabel);
+                water.UseRequested += w => OnUseWater(w);
+                _waters.Add(water);
+            }
         }
 
         foreach (var t in hall.GetComponentsInChildren<Transform>(true))
@@ -145,8 +148,9 @@ public static class HubFishing
 
     public static void Detach()
     {
-        if (_water != null) UnityEngine.Object.Destroy(_water.gameObject);
-        _water = null;
+        foreach (var w in _waters)
+            if (w != null) UnityEngine.Object.Destroy(w.gameObject);
+        _waters.Clear();
         _pond = null;
         _anglers.Clear();
         ReelBar.Close();
@@ -162,16 +166,17 @@ public static class HubFishing
         if (p?.anglers != null)
             foreach (var a in p.anglers)
                 if (a != null) _anglers[a.clientId] = a;
-        if (_water != null)
+        if (_waters.Count > 0)
         {
             string phase = LocalPhase;
-            _water.SetLabel(phase == null ? CastLabel : phase == "bite" ? BiteLabel : WaitLabel);
+            foreach (var w in _waters)
+                if (w != null) w.SetLabel(phase == null ? CastLabel : phase == "bite" ? BiteLabel : WaitLabel);
             if (phase == "bite" && was != "bite") Toast.Show("<b>Something's biting!</b> Press use to hook it.", 1.3f);
         }
         if (_runner != null) _runner.Sync(_anglers.Values);
     }
 
-    private static void OnUseWater()
+    private static void OnUseWater(Interactable used)
     {
         if (_pond == null) return;
         string phase = LocalPhase;
@@ -185,11 +190,12 @@ public static class HubFishing
         if (player == null || cam == null || player.PlayerBody == null) return;
 
         // Where the look ray meets the water's plane, at most MaxCast out; the server clamps it to open water.
-        Vector3 at = _water != null ? _water.Center : _pond.World(new Vector2(0f, _pond.Y1 - 1f), _pond.WaterY);
+        Vector3 at = used != null ? used.Center : _pond.Areas[0].Centre;
+        float waterY = _pond.WaterYNear(at);
         var ray = new Ray(cam.position, cam.forward);
         if (Mathf.Abs(ray.direction.y) > 1e-3f)
         {
-            float t = (_pond.WaterY - ray.origin.y) / ray.direction.y;
+            float t = (waterY - ray.origin.y) / ray.direction.y;
             if (t > 0f) at = ray.GetPoint(t);
         }
         Vector3 body = player.PlayerBody.transform.position;
