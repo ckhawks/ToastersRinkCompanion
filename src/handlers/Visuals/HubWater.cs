@@ -20,6 +20,21 @@ public static class HubWater
     private static readonly List<Material> _falls = new();
     private static WaterRunner _runner;
 
+    /// <summary>A finely triangulated water mesh whose vertices rise and fall in slow waves (the garden pond).</summary>
+    private class Wavy
+    {
+        public Mesh Mesh;
+        public Vector3[] Rest;
+        public Vector3[] Moved;
+        /// <summary>Each vertex's world x and z, so neighbouring ponds' waves don't line up with their own axes.</summary>
+        public Vector2[] World;
+        public float Scale;
+    }
+
+    private static readonly List<Wavy> _wavy = new();
+    /// <summary>Wave height in metres, peak to rest.</summary>
+    private const float WaveHeight = 0.03f;
+
     public static void Attach(GameObject hall)
     {
         Detach();
@@ -40,7 +55,32 @@ public static class HubWater
                 _materials.Add(m);
             }
         }
-        if (_materials.Count == 0 && _falls.Count == 0) return;
+        foreach (var f in hall.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (f.name != "Room_Fishing_Water" || f.sharedMesh == null) continue;
+            if (!f.sharedMesh.isReadable)
+            {
+                Plugin.Log($"Hub water: {f.name}'s mesh isn't readable; no waves.");
+                continue;
+            }
+            // Its own copy: the bundle's mesh stays as built.
+            var mesh = UnityEngine.Object.Instantiate(f.sharedMesh);
+            mesh.MarkDynamic();
+            f.sharedMesh = mesh;
+            var rest = mesh.vertices;
+            var world = new Vector2[rest.Length];
+            for (int i = 0; i < rest.Length; i++)
+            {
+                Vector3 w = f.transform.TransformPoint(rest[i]);
+                world[i] = new Vector2(w.x, w.z);
+            }
+            // Displacement is along world up; turn that into the mesh's own space once.
+            Vector3 upLocal = f.transform.InverseTransformDirection(Vector3.up);
+            _wavy.Add(new Wavy { Mesh = mesh, Rest = rest, Moved = (Vector3[])rest.Clone(), World = world, Scale = 1f / Mathf.Max(1e-4f, upLocal.magnitude) });
+            _waveUp.Add(upLocal.normalized);
+            Plugin.Log($"Hub water: waves on {f.name}, {rest.Length} vertices.");
+        }
+        if (_materials.Count == 0 && _falls.Count == 0 && _wavy.Count == 0) return;
         if (_runner == null)
         {
             _runner = new GameObject("HubWaterRunner").AddComponent<WaterRunner>();
@@ -53,6 +93,8 @@ public static class HubWater
     {
         _materials.Clear();
         _falls.Clear();
+        _wavy.Clear();
+        _waveUp.Clear();
         if (_runner != null) UnityEngine.Object.Destroy(_runner.gameObject);
         _runner = null;
     }
@@ -154,11 +196,35 @@ public static class HubWater
         return _ripples;
     }
 
+    private static readonly List<Vector3> _waveUp = new();
+
+    /// <summary>Three slow, long waves crossing at different angles, a few centimetres high.</summary>
+    private static void MoveWaves(float t)
+    {
+        for (int m = 0; m < _wavy.Count; m++)
+        {
+            var w = _wavy[m];
+            if (w.Mesh == null) continue;
+            Vector3 up = _waveUp[m] * (w.Scale * WaveHeight);
+            for (int i = 0; i < w.Rest.Length; i++)
+            {
+                Vector2 p = w.World[i];
+                float h = 0.5f * Mathf.Sin(p.x * 0.9f + t * 0.8f)
+                    + 0.3f * Mathf.Sin(p.y * 1.3f - t * 0.65f)
+                    + 0.2f * Mathf.Sin((p.x + p.y) * 2.1f + t * 1.3f);
+                w.Moved[i] = w.Rest[i] + up * h;
+            }
+            w.Mesh.vertices = w.Moved;
+            w.Mesh.RecalculateNormals();
+        }
+    }
+
     public class WaterRunner : MonoBehaviour
     {
         private void Update()
         {
             float t = Time.time;
+            MoveWaves(t);
             var main = new Vector2(t * 0.021f, t * 0.013f);
             var detail = new Vector2(-t * 0.017f, t * 0.024f);
             foreach (var m in _materials)
