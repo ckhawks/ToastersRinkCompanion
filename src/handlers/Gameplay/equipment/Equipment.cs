@@ -29,6 +29,8 @@ public static class Equipment
     public const string SelectMessageType = "equip_select";
     public const string UseMessageType = "equip_use";
     public const string StateMessageType = "equip_state";
+    public const string CuffMessageType = "equip_cuff";
+    public const string ReleaseMessageType = "equip_release";
 
     public const string Stick = "stick";
     public const string Hands = "hands";
@@ -36,7 +38,7 @@ public static class Equipment
     public const string Taser = "taser";
     public const string Cuffs = "cuffs";
 
-    /// <summary>Items that act on each click (the server decides what happens) instead of switching on and off.</summary>
+    /// <summary>Items that never switch on and off: the taser fires on a click, the cuffs work through the use prompt.</summary>
     public static bool IsActionItem(string item)
     {
         return item == Taser || item == Cuffs;
@@ -59,6 +61,15 @@ public static class Equipment
         public bool enabled;
         public string[] owned;
         public HeldPayload[] held;
+
+        /// <summary>Downed players nobody is carrying: the cuffs' use prompt goes on them.</summary>
+        public ulong[] cuffable;
+    }
+
+    [Serializable]
+    public class CuffPayload
+    {
+        public ulong target;
     }
 
     [Serializable]
@@ -133,6 +144,23 @@ public static class Equipment
 
     public static string LocalItem => HeldBy(LocalClientId)?.Item ?? Stick;
 
+    private static readonly HashSet<ulong> _cuffable = new();
+
+    /// <summary>Downed players nobody is carrying, from the server.</summary>
+    public static IReadOnlyCollection<ulong> Cuffable => _cuffable;
+
+    public static bool IsCuffable(ulong clientId) => _cuffable.Contains(clientId);
+
+    /// <summary>Whether you are carrying someone: the server turns your cuffs on while you do.</summary>
+    public static bool LocalCarrying
+    {
+        get
+        {
+            var held = HeldBy(LocalClientId);
+            return held != null && held.Value.Item == Cuffs && held.Value.On;
+        }
+    }
+
     public static void RegisterHandlers()
     {
         JsonMessageRouter.RegisterTypedHandler<StatePayload>(StateMessageType, (_, payload) => ApplyState(payload));
@@ -153,6 +181,10 @@ public static class Equipment
         if (payload.held != null)
             foreach (var held in payload.held)
                 if (held?.i != null && held.i != Stick) _held[held.c] = new HeldItem { Item = held.i, On = held.on };
+
+        _cuffable.Clear();
+        if (payload.cuffable != null)
+            foreach (var id in payload.cuffable) _cuffable.Add(id);
 
         if (_predicting && _held.TryGetValue(LocalClientId, out var local) && local.On == _predictedOn)
             _predicting = false;
@@ -181,6 +213,16 @@ public static class Equipment
     public static void Request(string item)
     {
         Send(SelectMessageType, new SelectPayload { item = item });
+    }
+
+    internal static void SendCuff(ulong target)
+    {
+        Send(CuffMessageType, new CuffPayload { target = target });
+    }
+
+    internal static void SendRelease()
+    {
+        Send(ReleaseMessageType, new { });
     }
 
     private static void SetLocalOn(bool on)
@@ -249,9 +291,10 @@ public static class Equipment
 
         if (!edge) return;
 
-        // The taser fires and the cuffs grab or let go; the server says what came of it.
-        if (IsActionItem(held.Value.Item)) Send(UseMessageType, new UsePayload { on = true });
-        else SetLocalOn(!held.Value.On);
+        // The taser fires and the server says what came of it. The cuffs work through the use prompt
+        // (CuffsInteraction), so a click with them does nothing.
+        if (held.Value.Item == Taser) Send(UseMessageType, new UsePayload { on = true });
+        else if (!IsActionItem(held.Value.Item)) SetLocalOn(!held.Value.On);
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -262,6 +305,7 @@ public static class Equipment
         FeatureEnabled = false;
         _held.Clear();
         _owned.Clear();
+        _cuffable.Clear();
         _predicting = false;
         _useDown = false;
         _swallowUse = false;

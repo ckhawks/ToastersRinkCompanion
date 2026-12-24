@@ -58,6 +58,7 @@ public sealed class EquipmentRunner : MonoBehaviour
     {
         Equipment.Tick();
         SecurityGearView.Tick();
+        CuffsInteraction.Tick();
 
         _seen.Clear();
         ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue;
@@ -279,5 +280,6 @@ public sealed class EquipmentRunner : MonoBehaviour
         foreach (var held in _held.Values) held.Destroy();
         _held.Clear();
         SecurityGearView.ClearFx();
+        CuffsInteraction.Teardown();
     }
 }
