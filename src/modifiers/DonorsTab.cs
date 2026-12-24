@@ -21,6 +21,26 @@ public static class DonorsTab
     private static bool _fetching;
     private static VisualElement _listContainer;
 
+    // Bumped on teardown so async loads that finish after a disable drop their results.
+    private static int _generation;
+
+    /// <summary>
+    /// Plugin disable: drops the reference into the destroyed panel, destroys the
+    /// avatar textures this tab created, and forgets cached results. Idempotent.
+    /// </summary>
+    public static void Teardown()
+    {
+        _generation++;
+        _listContainer = null;
+        _cachedDonors = null;
+        _fetching = false;
+        foreach (var tex in _avatarCache.Values)
+        {
+            if (tex != null) UnityEngine.Object.Destroy(tex);
+        }
+        _avatarCache.Clear();
+    }
+
     public static void BuildContent(VisualElement parent)
     {
         var scrollView = new ScrollView(ScrollViewMode.Vertical);
@@ -92,15 +112,18 @@ public static class DonorsTab
             _listContainer.Add(loading);
         }
 
+        int generation = _generation;
         try
         {
             string json = await _http.GetStringAsync(DonorsApiUrl);
+            if (generation != _generation) return;
             var response = JsonConvert.DeserializeObject<DonorsResponse>(json);
             _cachedDonors = response?.donors ?? new List<DonorInfo>();
             RenderDonors();
         }
         catch (Exception e)
         {
+            if (generation != _generation) return;
             Plugin.LogError($"Failed to fetch donors: {e.Message}");
             if (_listContainer != null)
             {
@@ -113,7 +136,8 @@ public static class DonorsTab
         }
         finally
         {
-            _fetching = false;
+            if (generation == _generation)
+                _fetching = false;
         }
     }
 
@@ -195,19 +219,26 @@ public static class DonorsTab
             return;
         }
 
+        int generation = _generation;
         try
         {
             byte[] data = await _http.GetByteArrayAsync(url);
+            if (generation != _generation) return;
             var tex = new Texture2D(2, 2);
             if (tex.LoadImage(data))
             {
                 _avatarCache[key] = tex;
                 target.style.backgroundImage = new StyleBackground(tex);
             }
+            else
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
         }
         catch
         {
-            _avatarCache[key] = null;
+            if (generation == _generation)
+                _avatarCache[key] = null;
         }
     }
 

@@ -8,6 +8,12 @@ public static class WatchPucksOf
 {
     public static Player target = null;
 
+    /// <summary>Stop watching. Called on plugin disable.</summary>
+    public static void Teardown()
+    {
+        target = null;
+    }
+
     static readonly FieldInfo _minimumLookAngleField = typeof(PlayerInput)
         .GetField("minimumLookAngle", 
             BindingFlags.Instance | BindingFlags.NonPublic);

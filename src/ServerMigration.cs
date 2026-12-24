@@ -10,6 +10,10 @@ namespace ToastersRinkCompanion;
 // and ClientStopped auto-connects to the pending target). Reached via ServerJoinRequested.
 public static class ServerMigration
 {
+    // The pending delayed connect runs on the game's UIManager, which outlives the plugin.
+    private static MonoBehaviour _host;
+    private static Coroutine _pending;
+
     public static void Handle(MessagingHandler.MigrateServerPayload payload)
     {
         if (payload == null || string.IsNullOrEmpty(payload.ip) || payload.port <= 0)
@@ -28,7 +32,11 @@ public static class ServerMigration
         // to an instant connect if we can't get a coroutine host.
         var host = GameSingleton<UIManager>.Instance;
         if (host != null)
-            host.StartCoroutine(MigrateAfterDelay(payload.ip, port));
+        {
+            Teardown(); // a second migrate command replaces the first
+            _host = host;
+            _pending = host.StartCoroutine(MigrateAfterDelay(payload.ip, port));
+        }
         else
             Connect(payload.ip, port);
     }
@@ -36,7 +44,23 @@ public static class ServerMigration
     private static IEnumerator MigrateAfterDelay(string ip, ushort port)
     {
         yield return new WaitForSeconds(1.25f);
+        _pending = null;
+        _host = null;
         Connect(ip, port);
+    }
+
+    /// <summary>
+    /// Cancel a migration that is still waiting on its delay. Called on plugin disable.
+    /// </summary>
+    public static void Teardown()
+    {
+        if (_host != null && _pending != null)
+        {
+            try { _host.StopCoroutine(_pending); }
+            catch (System.Exception e) { Plugin.LogError($"ServerMigration: failed to cancel pending migration: {e.Message}"); }
+        }
+        _pending = null;
+        _host = null;
     }
 
     private static void Connect(string ip, ushort port)

@@ -176,6 +176,26 @@ public static class PuckBlockIndicator
         SetState(State.Idle);
     }
 
+    /// <summary>
+    /// Plugin disable: take the shield off the game's root (its Tick schedule goes with
+    /// it) and reset so a later enable builds it fresh. The ModEvents subscription is
+    /// dropped by ModEvents.UnsubscribeAll.
+    /// </summary>
+    public static void Teardown()
+    {
+        _isHeld = false;
+        _state = State.Idle;
+
+        if (_shield != null)
+        {
+            _shield.generateVisualContent -= DrawShield;
+            _shield.RemoveFromHierarchy();
+            _shield = null;
+        }
+        _staminaBar = null;
+        _shieldColor = AbilityColor;
+    }
+
     private static void SetState(State next)
     {
         _state = next;

@@ -453,27 +453,40 @@ public static class Opening
 
         foreach (CaseOpeningMetadata remove in caseOpeningMetadatasToRemove)
         {
-            try
-            {
-                if (remove.displayRoot != null) Object.Destroy(remove.displayRoot);
-                if (remove.TextBillboardRoot != null) Object.Destroy(remove.TextBillboardRoot);
-
-                if (remove.CopiedMaterials != null)
-                {
-                    foreach (Material mat in remove.CopiedMaterials)
-                    {
-                        if (mat != null) Object.Destroy(mat);
-                    }
-                    remove.CopiedMaterials.Clear();
-                }
-            }
-            catch (Exception e)
-            {
-                Plugin.LogError($"Error destroying case opening: {e}");
-            }
+            try { DestroyCaseOpening(remove); }
+            catch (Exception e) { Plugin.LogError($"Error destroying case opening: {e}"); }
 
             caseOpeningMetadatas.Remove(remove);
         }
+    }
+
+    private static void DestroyCaseOpening(CaseOpeningMetadata caseOpeningMetadata)
+    {
+        if (caseOpeningMetadata.displayRoot != null) Object.Destroy(caseOpeningMetadata.displayRoot);
+        if (caseOpeningMetadata.TextBillboardRoot != null) Object.Destroy(caseOpeningMetadata.TextBillboardRoot);
+
+        if (caseOpeningMetadata.CopiedMaterials != null)
+        {
+            foreach (Material mat in caseOpeningMetadata.CopiedMaterials)
+            {
+                if (mat != null) Object.Destroy(mat);
+            }
+            caseOpeningMetadata.CopiedMaterials.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Destroy every case opening still in the world. Called on plugin disable: Update()
+    /// is driven by a Harmony postfix, so once unpatched nothing would ever despawn them.
+    /// </summary>
+    public static void Teardown()
+    {
+        foreach (CaseOpeningMetadata caseOpeningMetadata in caseOpeningMetadatas)
+        {
+            try { DestroyCaseOpening(caseOpeningMetadata); }
+            catch (Exception e) { Plugin.LogError($"Error destroying case opening on teardown: {e}"); }
+        }
+        caseOpeningMetadatas.Clear();
     }
     
     [HarmonyPatch(typeof(SynchronizedObjectManager), "Update")]
@@ -499,24 +512,8 @@ public static class Opening
             {
                 foreach (CaseOpeningMetadata caseOpeningMetadata in caseOpeningMetadatas)
                 {
-                    try
-                    {
-                        if (caseOpeningMetadata.displayRoot != null) Object.Destroy(caseOpeningMetadata.displayRoot);
-                        if (caseOpeningMetadata.TextBillboardRoot != null) Object.Destroy(caseOpeningMetadata.TextBillboardRoot);
-
-                        if (caseOpeningMetadata.CopiedMaterials != null)
-                        {
-                            foreach (Material mat in caseOpeningMetadata.CopiedMaterials)
-                            {
-                                if (mat != null) Object.Destroy(mat);
-                            }
-                            caseOpeningMetadata.CopiedMaterials.Clear();
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Plugin.LogError($"Error cleaning up case opening on phase change: {e}");
-                    }
+                    try { DestroyCaseOpening(caseOpeningMetadata); }
+                    catch (Exception e) { Plugin.LogError($"Error cleaning up case opening on phase change: {e}"); }
                 }
                 caseOpeningMetadatas.Clear();
             }

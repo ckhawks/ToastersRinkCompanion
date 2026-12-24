@@ -76,7 +76,16 @@ public static class MessagingHandler
         Plugin.Log($"Client {clientId} disconnected");
         if (clientId != NetworkManager.Singleton.LocalClientId) return;
 
-        // Local client disconnected, reset all feature state.
+        ResetSessionState();
+        Plugin.Log("Local client disconnected, handlers will be re-registered on reconnect");
+    }
+
+    /// <summary>
+    /// Drop everything tied to the current server session: per-server flags, spawned props,
+    /// HUD elements and stores. Runs on local disconnect and on plugin disable.
+    /// </summary>
+    public static void ResetSessionState()
+    {
         _handlersRegistered = false;
         connectedToToastersRink = false;
         serverFlavor = "";
@@ -87,6 +96,7 @@ public static class MessagingHandler
         PuckScale.currentPuckScale = 1;
         ArenaAnnouncer.Hide();
         ArenaMapDisplay.Clear();
+        HubMapDisplay.Clear();
         Balls.currentBallsEnabled = false;
         Cubes.currentCubesEnabled = false;
         Cones.ClearCones();
@@ -96,7 +106,6 @@ public static class MessagingHandler
         Sign.DestroySign();
         MemeDisplay.Cleanup();
         TeamLogoDisplay.Cleanup();
-        HubMapDisplay.Clear();
         UpdatableChat.Clear();
         ChatFormatting.Clear();
         JuggleRallyTimer.Clear();
@@ -109,6 +118,7 @@ public static class MessagingHandler
         PissVisuals.Clear();
         PissHUD.Clear();
         handlers.guns.GunMode.Clear();
+        handlers.equipment.Equipment.Clear();
 
         ToastersRinkCompanion.modifiers.ModifierRegistry.Clear();
         ToastersRinkCompanion.modifiers.ServerState.Clear();
@@ -122,8 +132,7 @@ public static class MessagingHandler
 
         MOTDUI.Hide();
         CollectiblesStore.Clear();
-
-        Plugin.Log("Local client disconnected, handlers will be re-registered on reconnect");
+        FestivalHud.Refresh();
     }
 
     private static void SetupHandlers()
@@ -145,6 +154,7 @@ public static class MessagingHandler
 
             // Modifier system
             ToastersRinkCompanion.modifiers.ModifierMessaging.RegisterHandlers();
+            ToastersRinkCompanion.modifiers.PollMessaging.RegisterHandlers();
             ToastersRinkCompanion.modifiers.PlayerModStore.RegisterHandlers();
             ToastersRinkCompanion.modifiers.PlayerStatsStore.RegisterHandlers();
             ToastersRinkCompanion.modifiers.MatchStarsStore.RegisterHandlers();
@@ -168,8 +178,12 @@ public static class MessagingHandler
             PissHUD.RegisterHandlers();
             HandednessSwapInput.RegisterHandlers();
             handlers.guns.GunMode.RegisterHandlers();
+            handlers.equipment.Equipment.RegisterHandlers();
             ArenaAnnouncer.RegisterHandlers();
             ArenaMapDisplay.RegisterHandlers();
+            HubMapDisplay.RegisterHandlers();
+            HubSeats.RegisterHandlers();
+            HubToys.RegisterHandlers();
 
             // Prop toggles
             Cones.RegisterHandlers();
@@ -178,7 +192,6 @@ public static class MessagingHandler
             BigWalls.RegisterHandlers();
             CenterWall.RegisterHandlers();
             GoalRamps.RegisterHandlers();
-            HubMapDisplay.RegisterHandlers();
             Tarps.RegisterHandlers();
             DummyX2.RegisterHandlers();
             SpeedBumps.RegisterHandlers();
@@ -222,6 +235,8 @@ public static class MessagingHandler
                 string newModule = greetingsPayload.module ?? "";
                 if (newModule != module) ToastersRinkCompanion.modifiers.ModifierPanelUI.Destroy();
                 module = newModule;
+                HubPuckSilhouette.Refresh();
+                FestivalHud.Refresh();
                 serverCompTweaksEnabled = greetingsPayload.compTweaksEnabled;
                 serverIsNoob = greetingsPayload.noobServer;
 
@@ -234,7 +249,10 @@ public static class MessagingHandler
                 Plugin.Log($"Received `Greetings` message from Toaster's Rink {greetingsPayload.companionTargetVersion}, we're connected!");
                 Sign.SpawnSign();
                 CollectiblePrefabs.Setup();
-                MOTDUI.Show();
+                // No MOTD at the hub or the festival. The hub's hall arrives in hub_map just after this
+                // greeting, so HubMapDisplay hides it then.
+                // TODO: a hub/festival MOTD of its own in place of none.
+                if (module != "festival") MOTDUI.Show();
 
                 // Tell the server we have the companion installed.
                 JsonMessageRouter.SendMessage("companion_hello", 0, new { version = Plugin.MOD_VERSION });

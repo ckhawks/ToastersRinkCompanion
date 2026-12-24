@@ -1,4 +1,5 @@
 ﻿using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -27,6 +28,13 @@ public static class UIPopup
     // Static fields to store the cursor's state before we change it.
     private static bool _previousCursorVisible;
     private static CursorLockMode _previousCursorLockState;
+
+    // Everything a popup owns, so Teardown can undo popups that are mid-download or still open.
+    // The coroutines run on the game's UIManager, which outlives the plugin.
+    private static MonoBehaviour _coroutineHost;
+    private static readonly List<Coroutine> _loadCoroutines = new List<Coroutine>();
+    private static readonly List<VisualElement> _openPopups = new List<VisualElement>();
+    private static readonly HashSet<Object> _ownedAssets = new HashSet<Object>();
     
     /// <summary>
     /// Kicks off the process to download an image and show the popup.
@@ -55,9 +63,10 @@ public static class UIPopup
         }
 
         // Start the coroutine on the MonoBehaviour instance.
-        monoBehaviourHook.StartCoroutine(
+        _coroutineHost = monoBehaviourHook;
+        _loadCoroutines.Add(monoBehaviourHook.StartCoroutine(
             LoadAndShowPopupCoroutine(fromClientId, imageUrl, note)
-        );
+        ));
     }
     
     /// <summary>
@@ -88,6 +97,7 @@ public static class UIPopup
             else
             {
                 downloadedTexture = DownloadHandlerTexture.GetContent(request);
+                if (downloadedTexture != null) _ownedAssets.Add(downloadedTexture);
             }
         }
 
@@ -132,11 +142,13 @@ public static class UIPopup
 
         // *** MODIFIED PART: Use the downloaded texture ***
         Image image = new Image();
-        image.sprite = Sprite.Create(
+        Sprite sprite = Sprite.Create(
             downloadedTexture,
             new Rect(0, 0, downloadedTexture.width, downloadedTexture.height),
             new Vector2(0.5f, 0.5f)
         );
+        _ownedAssets.Add(sprite);
+        image.sprite = sprite;
         image.scaleMode = ScaleMode.ScaleToFit;
         image.tintColor = Color.white; // no tint
         image.style.width = 300;
@@ -179,6 +191,11 @@ public static class UIPopup
         closeButton.RegisterCallback<ClickEvent>(evt => {
             // Pass both the container and the texture to the Hide method
             Hide(wrapperContainer, downloadedTexture);
+            if (sprite != null)
+            {
+                _ownedAssets.Remove(sprite);
+                Object.Destroy(sprite);
+            }
         });
         container.Add(closeButton);
 
@@ -200,6 +217,7 @@ public static class UIPopup
         UnityEngine.Cursor.lockState = CursorLockMode.None;
         
         root.Add(wrapperContainer);
+        _openPopups.Add(wrapperContainer);
         Plugin.Log($"Popup is now visible.");
     }
     
@@ -209,6 +227,7 @@ public static class UIPopup
     public static void Hide(VisualElement container, Texture2D textureToDestroy)
     {
         if (container == null) return;
+        _openPopups.Remove(container);
 
         container.style.display = DisplayStyle.None;
         container.RemoveFromHierarchy();
@@ -221,7 +240,43 @@ public static class UIPopup
         // IMPORTANT: Destroy the texture object to free up memory
         if (textureToDestroy != null)
         {
+            _ownedAssets.Remove(textureToDestroy);
             Object.Destroy(textureToDestroy);
         }
+    }
+
+    /// <summary>
+    /// Stop any popup still downloading, remove open popups, restore the cursor if a popup
+    /// had taken it, and free the downloaded textures and sprites. Called on plugin disable.
+    /// </summary>
+    public static void Teardown()
+    {
+        if (_coroutineHost != null)
+        {
+            foreach (var coroutine in _loadCoroutines)
+            {
+                if (coroutine == null) continue;
+                try { _coroutineHost.StopCoroutine(coroutine); }
+                catch (System.Exception e) { Plugin.LogError($"UIPopup: failed to stop a download: {e.Message}"); }
+            }
+        }
+        _loadCoroutines.Clear();
+        _coroutineHost = null;
+
+        if (_openPopups.Count > 0)
+        {
+            foreach (var popup in _openPopups)
+                popup?.RemoveFromHierarchy();
+            _openPopups.Clear();
+
+            UnityEngine.Cursor.visible = _previousCursorVisible;
+            UnityEngine.Cursor.lockState = _previousCursorLockState;
+        }
+
+        foreach (var asset in _ownedAssets)
+        {
+            if (asset != null) Object.Destroy(asset);
+        }
+        _ownedAssets.Clear();
     }
 }

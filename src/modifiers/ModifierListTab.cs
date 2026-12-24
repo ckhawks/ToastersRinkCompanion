@@ -21,6 +21,16 @@ public static class ModifierListTab
 
     private static ScrollView _scrollView;
 
+    /// <summary>
+    /// Plugin disable: drops the reference into the destroyed panel and resets view state.
+    /// </summary>
+    public static void Teardown()
+    {
+        _scrollView = null;
+        _searchFilter = "";
+        _collapsedCategories.Clear();
+    }
+
     public static void BuildContent(VisualElement parent)
     {
         // Top bar: title + flavor badge on left, filter on right

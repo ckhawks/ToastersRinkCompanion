@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using ToastersRinkCompanion.modifiers;
 using UnityEngine;
@@ -17,6 +18,14 @@ public static class TeamLogoDisplay
     private static GameObject _blueLogoBoard;
     private static Texture2D _redTexture;
     private static Texture2D _blueTexture;
+
+    // Materials built for the boards, destroyed with them. The textures belong to
+    // EISTeamData's cache and are left alone.
+    private static readonly List<Material> _ownedMaterials = new();
+
+    // Bumped on teardown so a pending wait or logo download cannot build a board after.
+    private static int _generation;
+    private static readonly List<Coroutine> _waits = new();
 
     public static void RegisterHandlers()
     {
@@ -43,12 +52,12 @@ public static class TeamLogoDisplay
                     var hook = GameSingleton<UIManager>.Instance;
                     if (hook != null)
                     {
-                        hook.StartCoroutine(WaitForDataThenShowLogo(payload));
+                        _waits.Add(hook.StartCoroutine(WaitForDataThenShowLogo(payload, _generation)));
                     }
                     return;
                 }
 
-                FetchAndShowLogo(payload);
+                FetchAndShowLogo(payload, _generation);
             }
             catch (Exception e)
             {
@@ -81,7 +90,7 @@ public static class TeamLogoDisplay
         });
     }
 
-    private static IEnumerator WaitForDataThenShowLogo(TeamLogoPayload payload)
+    private static IEnumerator WaitForDataThenShowLogo(TeamLogoPayload payload, int generation)
     {
         float waited = 0f;
         while (!EISTeamData.HasData && waited < 10f)
@@ -90,19 +99,23 @@ public static class TeamLogoDisplay
             waited += 0.5f;
         }
 
+        if (generation != _generation) yield break;
+
         if (!EISTeamData.HasData)
         {
             Plugin.LogError("TeamLogoDisplay: timed out waiting for EIS data");
             yield break;
         }
 
-        FetchAndShowLogo(payload);
+        FetchAndShowLogo(payload, generation);
     }
 
-    private static void FetchAndShowLogo(TeamLogoPayload payload)
+    private static void FetchAndShowLogo(TeamLogoPayload payload, int generation)
     {
         EISTeamData.GetLogoAsync(payload.acronym, tex =>
         {
+            if (generation != _generation) return; // torn down while fetching
+
             if (tex == null)
             {
                 Plugin.LogError($"TeamLogoDisplay: no logo found for {payload.acronym}");
@@ -131,11 +144,7 @@ public static class TeamLogoDisplay
         Vector3 position, float yRotation, Color backingColor)
     {
         // Tear down existing board for this side
-        if (board != null)
-        {
-            UnityEngine.Object.Destroy(board);
-            board = null;
-        }
+        DestroyBoard(ref board, ref storedTex);
 
         storedTex = tex;
 
@@ -160,6 +169,7 @@ public static class TeamLogoDisplay
         if (backingShader != null)
         {
             var backingMat = new Material(backingShader);
+            _ownedMaterials.Add(backingMat);
             backingMat.color = backingColor;
             backingMat.renderQueue = 2500;
             backing.GetComponent<MeshRenderer>().material = backingMat;
@@ -179,6 +189,7 @@ public static class TeamLogoDisplay
         if (texShader != null)
         {
             var mat = new Material(texShader);
+            _ownedMaterials.Add(mat);
             mat.mainTexture = tex;
             // Render before transparent geometry (glass) so it appears behind the glass
             mat.renderQueue = 2500;
@@ -192,16 +203,47 @@ public static class TeamLogoDisplay
     {
         if (board != null)
         {
+            DestroyBoardMaterials(board);
             UnityEngine.Object.Destroy(board);
             board = null;
         }
         tex = null;
     }
 
+    private static void DestroyBoardMaterials(GameObject board)
+    {
+        foreach (var renderer in board.GetComponentsInChildren<Renderer>(true))
+        {
+            var mat = renderer.sharedMaterial;
+            if (mat == null || !_ownedMaterials.Remove(mat)) continue;
+            UnityEngine.Object.Destroy(mat);
+        }
+    }
+
     public static void Cleanup()
     {
         DestroyBoard(ref _redLogoBoard, ref _redTexture);
         DestroyBoard(ref _blueLogoBoard, ref _blueTexture);
+    }
+
+    /// <summary>
+    /// Plugin disable: stop pending waits and orphan in-flight logo fetches (the
+    /// UIManager outlives us), then drop both boards and every material we made.
+    /// </summary>
+    public static void Teardown()
+    {
+        _generation++;
+
+        var hook = GameSingleton<UIManager>.Instance;
+        foreach (var wait in _waits)
+            if (wait != null && hook != null) hook.StopCoroutine(wait);
+        _waits.Clear();
+
+        Cleanup();
+
+        foreach (var mat in _ownedMaterials)
+            if (mat != null) UnityEngine.Object.Destroy(mat);
+        _ownedMaterials.Clear();
     }
 
     public class TeamLogoPayload

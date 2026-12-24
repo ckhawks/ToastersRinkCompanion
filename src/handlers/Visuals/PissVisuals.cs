@@ -30,8 +30,8 @@ public static class PissVisuals
     private static readonly Color DropletColor = new(0.97f, 0.9f, 0.3f, 1f);
 
     /// <summary>
-    /// Height the disc floats above the ice. Enough to beat z-fighting with the rink
-    /// surface, small enough that skates still look like they are in it.
+    /// Height the disc floats above the surface it sits on. Enough to beat z-fighting
+    /// with the floor, small enough that skates still look like they are in it.
     /// </summary>
     private const float PuddleHeight = 0.012f;
 
@@ -50,6 +50,14 @@ public static class PissVisuals
     {
         public int id;
         public float x;
+
+        /// <summary>
+        /// Height of the surface the puddle sits on, for the hub's upper floors. Servers
+        /// that predate it leave it out, which reads as 0: the ice, where every puddle
+        /// was before.
+        /// </summary>
+        public float y;
+
         public float z;
         public float radius;
     }
@@ -106,6 +114,33 @@ public static class PissVisuals
         _streams.Clear();
     }
 
+    /// <summary>
+    /// Plugin disable: destroy puddles and streams outright (no two-second tail, the
+    /// aimer component type is ours) and the two runtime materials. The droplet mesh is
+    /// Unity's built-in sphere, so it is only dropped, never destroyed.
+    /// </summary>
+    public static void Teardown()
+    {
+        foreach (var go in _puddles.Values)
+            if (go != null) Object.Destroy(go);
+        _puddles.Clear();
+
+        foreach (var go in _streams.Values)
+            if (go != null) Object.Destroy(go);
+        _streams.Clear();
+
+        // Streams already stopped by Clear() were unparented with a delayed destroy;
+        // find those too.
+        foreach (var particles in Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (particles != null && particles.gameObject.name.StartsWith("PissStream_")) Object.Destroy(particles.gameObject);
+
+        if (_puddleMaterial != null) Object.Destroy(_puddleMaterial);
+        _puddleMaterial = null;
+        if (_dropletMaterial != null) Object.Destroy(_dropletMaterial);
+        _dropletMaterial = null;
+        _dropletMesh = null;
+    }
+
     // ----------------------------------------------------------------- puddles
 
     private static void SyncPuddles(PuddlePayload[] puddles)
@@ -128,7 +163,7 @@ public static class PissVisuals
                 _puddles[puddle.id] = go;
             }
 
-            go.transform.position = new Vector3(puddle.x, PuddleHeight, puddle.z);
+            go.transform.position = new Vector3(puddle.x, puddle.y + PuddleHeight, puddle.z);
             go.transform.localScale = new Vector3(puddle.radius * 2f, PuddleThickness, puddle.radius * 2f);
         }
 
@@ -240,9 +275,10 @@ public static class PissVisuals
     {
         var main = particles.main;
 
-        // Just past the 0.43s flight time to the ice, so droplets die on landing rather
-        // than carrying on down through the rink.
-        main.startLifetime = 0.6f;
+        // A ceiling, not the flight time: droplets die when they hit a floor (collision
+        // module below), which on the ice is about 0.43s but off the hub's mezzanine is
+        // over a second. Kept inside StopStream's two-second teardown.
+        main.startLifetime = 1.8f;
         main.startSpeed = 5f;
 
         // Small droplets: at 0.05 the stream read as a thick rope of yellow spheres.
@@ -272,6 +308,19 @@ public static class PissVisuals
         // rather than a stream.
         shape.angle = 1.2f;
         shape.radius = 0.006f;
+
+        // Droplets end on whatever floor they reach rather than on a fixed flight time,
+        // so the stream lands on the hub's upper floors and stairs as well as the ice.
+        // Ice and Boards only: the emitter sits inside the player's own body, and pucks
+        // and other skaters are not something it should splash off.
+        var collision = particles.collision;
+        collision.enabled = true;
+        collision.type = ParticleSystemCollisionType.World;
+        collision.mode = ParticleSystemCollisionMode.Collision3D;
+        collision.collidesWith = LayerMask.GetMask("Ice", "Boards");
+        collision.quality = ParticleSystemCollisionQuality.High;
+        collision.lifetimeLoss = 1f;
+        collision.bounce = 0f;
 
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         if (renderer == null) return;

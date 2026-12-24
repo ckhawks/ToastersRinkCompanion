@@ -89,9 +89,40 @@ public static class RockEventUI
             _bossProgressBarAnimationCoroutine = null;
         }
 
-        _bossBarUIContainer.style.display = DisplayStyle.None;
-        _bossBarUIContainer.style.opacity = 0;
+        if (_bossBarUIContainer != null)
+        {
+            _bossBarUIContainer.style.display = DisplayStyle.None;
+            _bossBarUIContainer.style.opacity = 0;
+        }
         _isFadingIn = false;
+    }
+
+    /// <summary>
+    /// Plugin disable: stop both coroutines on the UIManager, remove the boss bar from
+    /// the game's root and reset so a later enable builds it fresh. The ModEvents
+    /// subscription is dropped by ModEvents.UnsubscribeAll. Safe to call repeatedly.
+    /// </summary>
+    public static void Teardown()
+    {
+        var monoBehaviourInstance = GameSingleton<UIManager>.Instance as MonoBehaviour;
+        if (monoBehaviourInstance != null)
+        {
+            if (_fadeCoroutine != null) monoBehaviourInstance.StopCoroutine(_fadeCoroutine);
+            if (_bossProgressBarAnimationCoroutine != null) monoBehaviourInstance.StopCoroutine(_bossProgressBarAnimationCoroutine);
+        }
+        _fadeCoroutine = null;
+        _bossProgressBarAnimationCoroutine = null;
+
+        _bossBarUIContainer?.RemoveFromHierarchy();
+        _bossBarUIContainer = null;
+        _bossBarUI = null;
+        _bossTitleLabel = null;
+        _bossProgressBar = null;
+        _timerLabel = null;
+        _progressBarProgressElement = null;
+        _isFadingIn = false;
+        _secondsRemaining = 0f;
+        isSetup = false;
     }
 
     // Helper to log the hierarchy of a VisualElement (for debugging)
@@ -252,9 +283,11 @@ public static class RockEventUI
             timer += Time.deltaTime;
             float progress = Mathf.Clamp01(timer / duration);
             float currentOpacity = Mathf.Lerp(startOpacity, endOpacity, progress);
+            if (_bossBarUIContainer == null) yield break; // torn down mid-fade
             _bossBarUIContainer.style.opacity = currentOpacity;
             yield return null;
         }
+        if (_bossBarUIContainer == null) yield break;
         _bossBarUIContainer.style.opacity = endOpacity;
 
         // If fading out completely, hide the display style after animation
@@ -281,10 +314,12 @@ public static class RockEventUI
         {
             timer += Time.deltaTime;
             float progress = Mathf.Clamp01(timer / duration);
+            if (_bossProgressBar == null) yield break; // torn down mid-animation
             _bossProgressBar.value = Mathf.Lerp(startValue, endValue, progress);
             ApplyProgressBarCustomStyles();
             yield return null;
         }
+        if (_bossProgressBar == null) yield break;
         _bossProgressBar.value = endValue; // Ensure it ends at the exact target value
         ApplyProgressBarCustomStyles(); // Re-apply styles one last time after animation finishes
         _bossProgressBarAnimationCoroutine = null; // Mark coroutine as finished

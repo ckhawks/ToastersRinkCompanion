@@ -13,6 +13,13 @@ public static class ClientChat
 {
     public static SpectatorCamera SpectatorCamera;
     public static PlayerCamera PlayerCamera;
+
+    /// <summary>Drop the cached camera references. Called on plugin disable.</summary>
+    public static void Teardown()
+    {
+        SpectatorCamera = null;
+        PlayerCamera = null;
+    }
     
     // Private since b1494; still the single funnel for typed chat (ChatMessageSendRequested).
     [HarmonyPatch(typeof(ChatManager), "Client_SendChatMessage")]

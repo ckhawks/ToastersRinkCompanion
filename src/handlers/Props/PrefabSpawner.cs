@@ -42,6 +42,9 @@ public sealed class PrefabSpawner
     private GameObject _prefab;
     private readonly List<GameObject> _spawned = new();
 
+    /// <summary>Every spawner constructed so far, so plugin disable can reach them all.</summary>
+    private static readonly List<PrefabSpawner> _all = new();
+
     public PrefabSpawner(string bundlePath, string assetPath, params SpawnPoint[] spawnPoints)
     {
         _bundlePath = bundlePath;
@@ -49,6 +52,35 @@ public sealed class PrefabSpawner
         _spawnPoints = spawnPoints.Length == 0
             ? new[] { SpawnPoint.AtOrigin }
             : spawnPoints;
+        _all.Add(this);
+    }
+
+    /// <summary>
+    /// Plugin disable: despawn every prop set and unload every bundle. A bundle left
+    /// loaded makes the next AssetBundle.LoadFromFile of the same file fail, so a
+    /// re-enable could never spawn that prop again.
+    /// </summary>
+    public static void TeardownAll()
+    {
+        foreach (var spawner in _all)
+        {
+            try
+            {
+                spawner.Teardown();
+            }
+            catch (System.Exception e)
+            {
+                Plugin.LogError($"PrefabSpawner teardown ({spawner._bundlePath}): {e.Message}");
+            }
+        }
+    }
+
+    public void Teardown()
+    {
+        Clear();
+        _prefab = null;
+        if (_loadedBundle != null) _loadedBundle.Unload(true);
+        _loadedBundle = null;
     }
 
     public IReadOnlyList<GameObject> SpawnedObjects => _spawned;

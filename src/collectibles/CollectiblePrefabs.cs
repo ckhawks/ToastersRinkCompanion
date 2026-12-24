@@ -32,6 +32,34 @@ public static class CollectiblePrefabs
         LoadParticlesPrefabs();
     }
 
+    /// <summary>
+    /// Unload the collectibles bundle and drop every cached asset. Called on plugin disable,
+    /// after Opening.Teardown, CollectibleRenderer.Teardown and ForgeBoot.Disable have destroyed
+    /// the instances that use these assets. Unload(true) also reverts the shader swap Opening
+    /// makes on the case prefab's shared materials. The next Setup() reloads the bundle.
+    /// </summary>
+    public static void Teardown()
+    {
+        if (_loadedAssetBundle != null)
+        {
+            try { _loadedAssetBundle.Unload(true); }
+            catch (System.Exception e) { Plugin.LogError($"CollectiblePrefabs: bundle unload failed: {e.Message}"); }
+        }
+        _loadedAssetBundle = null;
+
+        billboardTextPrefab = null;
+        casePrefab = null;
+        particlesPrefab = null;
+        holographicPrefab = null;
+        glisteningPrefab = null;
+        flamingPrefab = null;
+        smokingPrefab = null;
+
+        objectPrefabs.Clear();
+        patternTextures.Clear();
+        audioClips.Clear();
+    }
+
     private static void LoadParticlesPrefabs()
     {
         holographicPrefab = PrefabHelper.LoadPrefab(_loadedAssetBundle,

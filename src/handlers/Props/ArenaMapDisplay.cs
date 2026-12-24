@@ -63,4 +63,13 @@ public static class ArenaMapDisplay
         _instance = null;
         _shown = "";
     }
+
+    /// <summary>Plugin disable: remove the map and unload every arena bundle.</summary>
+    public static void Teardown()
+    {
+        Clear();
+        foreach (var bundle in _bundles.Values)
+            if (bundle != null) bundle.Unload(true);
+        _bundles.Clear();
+    }
 }

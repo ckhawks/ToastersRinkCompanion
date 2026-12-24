@@ -43,8 +43,27 @@ public static class MatchEndPanel
     /// </summary>
     public static void RegisterEvents()
     {
+        // SetupHandlers runs again on every reconnect; unsubscribe first so the
+        // handlers never stack.
+        MatchStarsStore.OnStarsChanged -= OnStarsChanged;
+        MatchStarsStore.OnMatchIdResolved -= OnMatchIdResolved;
         MatchStarsStore.OnStarsChanged += OnStarsChanged;
         MatchStarsStore.OnMatchIdResolved += OnMatchIdResolved;
+    }
+
+    /// <summary>
+    /// Plugin disable: drop the overlay, unsubscribe from the store and forget the
+    /// dismissed payload so a later enable starts clean. Safe to call repeatedly.
+    /// </summary>
+    public static void Teardown()
+    {
+        MatchStarsStore.OnStarsChanged -= OnStarsChanged;
+        MatchStarsStore.OnMatchIdResolved -= OnMatchIdResolved;
+
+        if (_overlay != null || _isVisible) Hide();
+
+        _dismissedFinishedAt = -1;
+        _hideFrame = -1;
     }
 
     /// <summary>

@@ -15,6 +15,7 @@ public static class PositionSelectButtons
 {
     private static VisualElement _buttonContainer;
     private static bool _injected;
+    private static IVisualElementScheduledItem _pendingInject;
 
     private static bool IsMMOActive()
     {
@@ -60,7 +61,9 @@ public static class PositionSelectButtons
             var root = GameSingleton<UIManager>.Instance?.RootVisualElement;
             if (root == null) return;
 
-            root.schedule.Execute(() => InjectButtons(root)).ExecuteLater(50);
+            _pendingInject?.Pause();
+            _pendingInject = root.schedule.Execute(() => InjectButtons(root));
+            _pendingInject.ExecuteLater(50);
         }
     }
 
@@ -117,6 +120,17 @@ public static class PositionSelectButtons
         btn.style.borderLeftColor = new StyleColor(new Color(1f, 1f, 1f, 0.15f));
         btn.style.borderRightColor = new StyleColor(new Color(1f, 1f, 1f, 0.15f));
         _buttonContainer.Add(btn);
+    }
+
+    /// <summary>
+    /// Plugin disable: cancel a pending injection and remove the buttons from the
+    /// game's root. Safe to call repeatedly.
+    /// </summary>
+    public static void Teardown()
+    {
+        _pendingInject?.Pause();
+        _pendingInject = null;
+        RemoveButtons();
     }
 
     private static void RemoveButtons()

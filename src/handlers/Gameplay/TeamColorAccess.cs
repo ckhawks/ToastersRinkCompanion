@@ -24,6 +24,7 @@ internal static class TeamColorAccess
     private static PropertyInfo _blueProp;
     private static PropertyInfo _redProp;
     private static EventInfo _changedEvent;
+    private static Delegate _trlHandler;
 
     /// <summary>
     /// Fires when TRL notifies that team color settings changed.
@@ -108,6 +109,7 @@ internal static class TeamColorAccess
                     nameof(HandleTrlColorsChanged), BindingFlags.NonPublic | BindingFlags.Static);
                 var handler = Delegate.CreateDelegate(_changedEvent.EventHandlerType, methodInfo);
                 _changedEvent.AddEventHandler(null, handler);
+                _trlHandler = handler;
             }
 
             Plugin.Log($"[TeamColorAccess] TRL API bound (enabled={TeamColorsEnabled})");
@@ -117,6 +119,32 @@ internal static class TeamColorAccess
             Plugin.LogError($"[TeamColorAccess] Reflection setup failed: {e}");
             _apiType = null;
         }
+    }
+
+    /// <summary>
+    /// Plugin disable: unhooks from TRL's event (TRL outlives us) and drops our own
+    /// subscribers, so a re-enable binds once, fresh.
+    /// </summary>
+    public static void Teardown()
+    {
+        try
+        {
+            if (_changedEvent != null && _trlHandler != null)
+                _changedEvent.RemoveEventHandler(null, _trlHandler);
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"[TeamColorAccess] Unhooking TRL failed: {e.Message}");
+        }
+
+        OnTeamColorsChanged = null;
+        _trlHandler = null;
+        _changedEvent = null;
+        _enabledProp = null;
+        _blueProp = null;
+        _redProp = null;
+        _apiType = null;
+        _resolved = false;
     }
 
     private static void HandleTrlColorsChanged()

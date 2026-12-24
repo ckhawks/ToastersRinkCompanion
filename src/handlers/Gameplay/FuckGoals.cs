@@ -13,8 +13,40 @@ public static class FuckGoals
     private static readonly Dictionary<Goal, List<GameObject>> SpawnedFrames = new();
     private static readonly Dictionary<Goal, List<MeshRenderer>> DisabledRenderers = new();
 
+    // Each goal's transform before the server first moved it, put back on plugin disable.
+    private static readonly Dictionary<Goal, (Vector3 Position, Quaternion Rotation, Vector3 Scale)> OriginalTransforms = new();
+
     /// <summary>True when goals have non-default position or scale (set by goalpositions handler).</summary>
     public static bool GoalsAreNonDefault { get; private set; }
+
+    /// <summary>
+    /// Plugin disable: removes the custom frames (re-enabling the goals' own renderers), moves
+    /// the goals back to where they were before the server moved them, and unloads the frame
+    /// asset bundle.
+    /// </summary>
+    public static void Teardown()
+    {
+        try { CleanupAllCustomFrames(); }
+        catch (System.Exception e) { Plugin.LogError($"FuckGoals frame cleanup failed: {e.Message}"); }
+
+        foreach (var kvp in OriginalTransforms)
+        {
+            if (kvp.Key == null) continue;
+
+            kvp.Key.transform.position = kvp.Value.Position;
+            kvp.Key.transform.rotation = kvp.Value.Rotation;
+            kvp.Key.transform.localScale = kvp.Value.Scale;
+        }
+
+        OriginalTransforms.Clear();
+        SpawnedFrames.Clear();
+        DisabledRenderers.Clear();
+
+        goalFrameRedPrefab = null;
+        goalFrameBluePrefab = null;
+        if (_loadedAssetBundle != null) _loadedAssetBundle.Unload(true);
+        _loadedAssetBundle = null;
+    }
 
     private static void LoadPrefabRed()
     {
@@ -156,6 +188,9 @@ public static class FuckGoals
             foreach (Goal goal in goals)
             {
                 bool isRed = goal.gameObject.name.Contains("Red");
+
+                if (!OriginalTransforms.ContainsKey(goal))
+                    OriginalTransforms[goal] = (goal.transform.position, goal.transform.rotation, goal.transform.localScale);
 
                 // Apply position, rotation, and scale
                 if (isRed)

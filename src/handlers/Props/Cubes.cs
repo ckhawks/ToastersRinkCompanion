@@ -119,6 +119,37 @@ public static class Cubes
         Plugin.Log("Restored puck from cube visuals.");
     }
 
+    /// <summary>
+    /// Plugin disable: strip the cube from every live puck and show its own mesh again.
+    /// Keyed off the cube being present, not the flag, so it still works after the
+    /// disconnect reset has cleared currentCubesEnabled.
+    /// </summary>
+    public static void Teardown()
+    {
+        currentCubesEnabled = false;
+
+        IReadOnlyList<Puck> pucks = PuckRegistry.GetPucks();
+        if (pucks == null) return;
+
+        foreach (Puck puck in pucks)
+        {
+            if (puck == null) continue;
+
+            bool hadCube = false;
+            foreach (Transform child in puck.gameObject.transform)
+            {
+                if (child.gameObject.name != PuckVisuals.CubeVisualName) continue;
+                UnityEngine.Object.Destroy(child.gameObject);
+                hadCube = true;
+            }
+
+            if (!hadCube) continue;
+
+            MeshRenderer puckMeshRenderer = PuckVisuals.FindPuckMeshRenderer(puck);
+            if (puckMeshRenderer != null) puckMeshRenderer.enabled = true;
+        }
+    }
+
     [HarmonyPatch(typeof(Puck), "OnNetworkPostSpawn")]
     public static class CubesNetworkPostSpawnPatch
     {

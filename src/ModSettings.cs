@@ -26,6 +26,8 @@ public class ModSettings
     public string reloadKeybind { get; set; } = "<keyboard>/r";
     // Opens the gun mode weapon menu. B is the puck block bind, so G.
     public string gunMenuKeybind { get; set; } = "<keyboard>/g";
+    // Hold to open the equipment wheel. Shares G with the weapon menu: no mode runs both yet.
+    public string equipWheelKeybind { get; set; } = "<keyboard>/g";
 
     // Drives both the outline on blocking players and your own shield, so the two
     // always read as the same ability. Yellow by default.
@@ -41,13 +43,12 @@ public class ModSettings
     public int votePositionX { get; set; } = 50;   // 0-100%, 0=left edge, 100=right edge
     public int votePositionY { get; set; } = 85;   // 0-100%, 0=top edge, 100=bottom edge
     public List<string> favoriteModifiers { get; set; } = new();
-    // "ip:port" of servers that pack synced positions with the wide (hub) range. Learned
-    // automatically: the hub says so on join and Companion switches to match. See net/WideSyncClient.
-    public List<string> wideSyncServers { get; set; } = new();
     // When true, JsonMessageRouter logs every envelope sent and received plus
     // every handler registration. Useful for debugging protocol issues, but
     // very noisy because most messages fire multiple times per second.
     public bool verboseMessageLogging { get; set; } = false;
+    // Adds the F3 Lighting tab (live knobs for a hub map's own lighting). Set by hand; no UI.
+    public bool lightingDebug { get; set; } = false;
 
     static string ConfigurationFileName = $"{Plugin.MOD_NAME}.json";
 
@@ -124,6 +125,7 @@ public class ModSettings
         fireKeybind = MigrateKeyValue(fireKeybind);
         reloadKeybind = MigrateKeyValue(reloadKeybind);
         gunMenuKeybind = MigrateKeyValue(gunMenuKeybind);
+        equipWheelKeybind = MigrateKeyValue(equipWheelKeybind);
     }
 
     private static string MigrateKeyValue(string value)

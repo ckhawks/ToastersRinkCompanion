@@ -15,6 +15,7 @@ public class ModInputCapture : UIView
     private static readonly HashSet<object> Owners = new();
     private static GameObject _host;
     private static ModInputCapture _view;
+    private static VisualElement _element;
 
     public static bool IsHeld => Owners.Count > 0;
 
@@ -42,6 +43,9 @@ public class ModInputCapture : UIView
         Owners.Clear();
         if (_view != null) UIManager.UnregisterView(_view);
         if (_host != null) Object.Destroy(_host);
+        // The view's element was added to the game's UI root by ResolveView; take it back out.
+        _element?.RemoveFromHierarchy();
+        _element = null;
         _view = null;
         _host = null;
     }
@@ -60,7 +64,9 @@ public class ModInputCapture : UIView
     {
         var element = new VisualElement { name = "ToastersRinkCompanionInputCapture", pickingMode = PickingMode.Ignore };
         element.style.position = Position.Absolute;
+        _element?.RemoveFromHierarchy();
         root.Add(element);
+        _element = element;
         return element;
     }
 }

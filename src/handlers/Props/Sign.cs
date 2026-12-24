@@ -13,7 +13,11 @@ public static class Sign
     public static void SpawnSign()
     {
         if (signPrefab == null) LoadPrefab();
-        
+        if (signPrefab == null) return;
+
+        // A repeated greeting must not leave the previous sign orphaned.
+        DestroySign();
+
         spawnedSign = Object.Instantiate(signPrefab);
         foreach(Material mat in spawnedSign.GetComponent<MeshRenderer>().sharedMaterials)
         {
@@ -25,13 +29,24 @@ public static class Sign
 
     public static void DestroySign()
     {
-        Object.Destroy(spawnedSign);
+        if (spawnedSign != null) Object.Destroy(spawnedSign);
+        spawnedSign = null;
     }
-    
+
+    /// <summary>Plugin disable: remove the sign and unload the bundle.</summary>
+    public static void Teardown()
+    {
+        DestroySign();
+        signPrefab = null;
+        if (_loadedAssetBundle != null) _loadedAssetBundle.Unload(true);
+        _loadedAssetBundle = null;
+    }
+
     private static void LoadPrefab()
     {
         if (signPrefab != null) return; // Don't reload it
         if (_loadedAssetBundle == null) _loadedAssetBundle = PrefabHelper.LoadAssetBundle("assetbundles/sign");
+        if (_loadedAssetBundle == null) return;
         signPrefab = PrefabHelper.LoadPrefab(_loadedAssetBundle, "assets/toaster's rink/sign.prefab");
     }
 }

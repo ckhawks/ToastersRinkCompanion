@@ -80,6 +80,10 @@ public static class StarPlayerGlow
 
     public static void RegisterEvents()
     {
+        // SetupHandlers runs again on every reconnect; unsubscribe first so the
+        // handlers never stack.
+        MatchStarsStore.OnStarsChanged -= OnStarsChanged;
+        TeamColorAccess.OnTeamColorsChanged -= OnTeamColorsChanged;
         MatchStarsStore.OnStarsChanged += OnStarsChanged;
         TeamColorAccess.OnTeamColorsChanged += OnTeamColorsChanged;
 
@@ -586,6 +590,23 @@ public static class StarPlayerGlow
         _currentMode = GlowMode.None;
         _lastCelebrationMode = GlowMode.None;
         _lastScorerSteamId = null;
+    }
+
+    /// <summary>
+    /// Plugin disable: remove every overlay and material, unsubscribe from the stores
+    /// and unload the fresnel bundle so a re-enable can load it again.
+    /// </summary>
+    public static void Teardown()
+    {
+        MatchStarsStore.OnStarsChanged -= OnStarsChanged;
+        TeamColorAccess.OnTeamColorsChanged -= OnTeamColorsChanged;
+
+        Cleanup();
+
+        _sharedFresnelMaterial = null;
+        _fresnelPrefab = null;
+        if (_loadedAssetBundle != null) _loadedAssetBundle.Unload(true);
+        _loadedAssetBundle = null;
     }
 
     private static void RemoveAll()

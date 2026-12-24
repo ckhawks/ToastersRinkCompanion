@@ -64,6 +64,30 @@ public static class ArenaMinimap
         }
     }
 
+    /// <summary>
+    /// Plugin disable: vanilla never sets a player row's display, so drop the inline
+    /// value we wrote and any enemy we hid comes back. Stick markers need nothing (see
+    /// the patch). Safe when the minimap was never built.
+    /// </summary>
+    public static void Teardown()
+    {
+        try
+        {
+            var minimap = UiViews.Get<UIMinimap>();
+            if (minimap == null) return;
+
+            foreach (var (_, value) in Rows(PlayerRowsField?.GetValue(minimap)))
+            {
+                var root = RowRoot(value);
+                if (root != null) root.style.display = StyleKeyword.Null;
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"ArenaMinimap teardown: {e.Message}");
+        }
+    }
+
     /// <summary>The rows of one of the minimap's keyed element lists, as key and value pairs.</summary>
     private static IEnumerable<(object key, object value)> Rows(object list)
     {

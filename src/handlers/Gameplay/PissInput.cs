@@ -50,6 +50,17 @@ public static class PissInput
         _featureEnabled = false;
     }
 
+    /// <summary>
+    /// Plugin disable: lets go of a held bind (telling the server, so the stream stops) and
+    /// forgets the server state. Run while the message router is still up.
+    /// </summary>
+    public static void Teardown()
+    {
+        ForceRelease();
+        _isDown = false;
+        _featureEnabled = false;
+    }
+
     [Serializable]
     public class PissInputPayload
     {

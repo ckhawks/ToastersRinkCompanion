@@ -25,6 +25,17 @@ public static class ServersTab
     private static bool _fetching;
     private static VisualElement _listContainer;
 
+    /// <summary>
+    /// Plugin disable: drops the reference into the destroyed panel so an in-flight
+    /// fetch has nowhere to render, and forgets cached results.
+    /// </summary>
+    public static void Teardown()
+    {
+        _listContainer = null;
+        _cachedServers = null;
+        _pingResults = new Dictionary<string, int>();
+    }
+
     public static void BuildContent(VisualElement parent)
     {
         var scrollView = new ScrollView(ScrollViewMode.Vertical);

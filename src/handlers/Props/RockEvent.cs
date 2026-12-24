@@ -228,6 +228,33 @@ public static class RockEvent
     {
         DestroyRock(true);
     }
+
+    /// <summary>
+    /// Plugin disable: remove the rock and its material copies, then unload the bundle
+    /// (prefabs, textures, clips) so a re-enable can load it again. The boss bar is torn
+    /// down separately by RockEventUI.Teardown.
+    /// </summary>
+    public static void Teardown()
+    {
+        if (spawnedRock != null) Object.Destroy(spawnedRock);
+        spawnedRock = null;
+
+        foreach (Material mat in copiedMaterials)
+        {
+            if (mat != null) Object.Destroy(mat);
+        }
+        copiedMaterials.Clear();
+
+        rockPrefabs.Clear();
+        rockTextures.Clear();
+        hitSparksParticlePrefab = null;
+        rockSpawnAudioClip = null;
+        rockHitAudioClip = null;
+        rockDeathAudioClip = null;
+
+        if (_loadedAssetBundle != null) _loadedAssetBundle.Unload(true);
+        _loadedAssetBundle = null;
+    }
  
     [HarmonyPatch(typeof(SynchronizedObjectManager), "Update")]
     public class SynchronizedObjectManagerUpdate

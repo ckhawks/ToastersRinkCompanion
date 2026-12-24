@@ -160,6 +160,12 @@ public static class SpawnPuckKeybind
                         lastPressTimeVote = Time.time;
                         ModifierMessaging.SendCastVote(voteYes);
                     }
+                    else if (PollMessaging.IsLive && Time.time - lastPressTimeVote > pressCooldown)
+                    {
+                        // In a poll the same keys pick options 1 and 2.
+                        lastPressTimeVote = Time.time;
+                        PollMessaging.SendPick(voteYes ? 0 : 1);
+                    }
                 }
 
                 // Panel toggle

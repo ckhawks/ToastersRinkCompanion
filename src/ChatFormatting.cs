@@ -183,6 +183,63 @@ public static class ChatFormatting
         _teamRosters.Clear();
     }
 
+    // Star elements inserted into the game's chat rows, with the row's inline styles from
+    // before we changed them, so Teardown can put the rows back the way the game built them.
+    private const string StarElementName = "TRCMatchStar";
+
+    private class InsertedStar
+    {
+        public TextElement Star;
+        public VisualElement Parent;
+        public StyleEnum<FlexDirection> OriginalFlexDirection;
+        public StyleEnum<Align> OriginalAlignItems;
+    }
+
+    private static readonly List<InsertedStar> _insertedStars = new List<InsertedStar>();
+
+    /// <summary>
+    /// Remove every match star from the game's chat rows and restore the rows' layout styles.
+    /// Called on plugin disable, before the UI root is gone. Role prefixes already baked into
+    /// existing rows' text are not rewritten.
+    /// </summary>
+    public static void Teardown()
+    {
+        foreach (var inserted in _insertedStars)
+        {
+            try
+            {
+                if (inserted.Parent != null)
+                {
+                    inserted.Parent.style.flexDirection = inserted.OriginalFlexDirection;
+                    inserted.Parent.style.alignItems = inserted.OriginalAlignItems;
+                }
+                inserted.Star?.RemoveFromHierarchy();
+            }
+            catch (Exception e)
+            {
+                Plugin.LogError($"ChatFormatting: failed to remove a chat star: {e.Message}");
+            }
+        }
+        _insertedStars.Clear();
+
+        // Catch any star whose entry was pruned while its row was detached.
+        try
+        {
+            var root = UiViews.Root;
+            if (root != null)
+            {
+                foreach (var star in root.Query<TextElement>(name: StarElementName).ToList())
+                    star.RemoveFromHierarchy();
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"ChatFormatting: failed to sweep chat stars: {e.Message}");
+        }
+
+        Clear();
+    }
+
     public static string FormatTeamSuffix(string steamId)
     {
         if (!_teamRosters.TryGetValue(steamId, out TeamEntry[] teams) || teams.Length == 0)
@@ -228,7 +285,7 @@ public static class ChatFormatting
                 _ => new UnityEngine.Color32(0xCD, 0x7F, 0x32, 0xFF),
             };
 
-            var starLabel = new TextElement { text = "★" };
+            var starLabel = new TextElement { text = "★", name = StarElementName };
             GlyphFont.ApplyStarFont(starLabel);
             starLabel.style.color = new StyleColor(color);
             starLabel.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Bold;
@@ -241,6 +298,18 @@ public static class ChatFormatting
             starLabel.style.paddingBottom = 0;
             starLabel.style.flexShrink = 0;
             starLabel.style.translate = new StyleTranslate(new Translate(0, -4));
+
+            // Drop entries for rows the chat has already let go of, so the list stays small.
+            // Only once it grows: a row is not attached yet when this postfix runs.
+            if (_insertedStars.Count > 100)
+                _insertedStars.RemoveAll(s => s.Parent == null || s.Parent.panel == null);
+            _insertedStars.Add(new InsertedStar
+            {
+                Star = starLabel,
+                Parent = parent,
+                OriginalFlexDirection = parent.style.flexDirection,
+                OriginalAlignItems = parent.style.alignItems,
+            });
 
             parent.style.flexDirection = FlexDirection.Row;
             parent.style.alignItems = Align.Center;

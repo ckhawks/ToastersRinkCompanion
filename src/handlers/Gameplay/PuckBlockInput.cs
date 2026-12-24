@@ -51,6 +51,17 @@ public static class PuckBlockInput
         _isDown = false;
     }
 
+    /// <summary>
+    /// Plugin disable: lets go of a held block (telling the server) and forgets the server
+    /// state. Run while the message router is still up.
+    /// </summary>
+    public static void Teardown()
+    {
+        ForceRelease();
+        _isDown = false;
+        _modifierEnabled = false;
+    }
+
     [Serializable]
     public class PuckBlockInputPayload
     {

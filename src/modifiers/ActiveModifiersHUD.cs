@@ -164,4 +164,12 @@ public static class ActiveModifiersHUD
         }
         _isSetup = false;
     }
+
+    /// <summary>
+    /// Plugin disable: removes the HUD container from the game UI. Idempotent.
+    /// </summary>
+    public static void Teardown()
+    {
+        Destroy();
+    }
 }

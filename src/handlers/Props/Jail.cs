@@ -54,9 +54,18 @@ public static class Jail
     {
         foreach (var jail in spawnedJails.Values)
         {
-            Object.Destroy(jail);
+            if (jail != null) Object.Destroy(jail);
         }
         spawnedJails.Clear();
+    }
+
+    /// <summary>Plugin disable: remove every jail and unload the bundle.</summary>
+    public static void Teardown()
+    {
+        ClearAllJails();
+        jailPrefab = null;
+        if (_loadedAssetBundle != null) _loadedAssetBundle.Unload(true);
+        _loadedAssetBundle = null;
     }
 
     private static void LoadPrefab()

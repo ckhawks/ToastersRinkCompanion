@@ -14,6 +14,19 @@ public static class CollectiblesTab
     private static string _inventorySort = "value";
     private static string _inventorySearch = "";
 
+    /// <summary>
+    /// Close any open confirmation dialog and reset the tab's remembered state. Called on
+    /// plugin disable. The tab's elements and their schedule timers belong to the F3 panel
+    /// and go away when ModifierPanelUI tears it down.
+    /// </summary>
+    public static void Teardown()
+    {
+        ConfirmationDialog.Hide();
+        _activeSubTab = 0;
+        _inventorySort = "value";
+        _inventorySearch = "";
+    }
+
     public static void BuildContent(VisualElement parent)
     {
         // Sub-tab bar

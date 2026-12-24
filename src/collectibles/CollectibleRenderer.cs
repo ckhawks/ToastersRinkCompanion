@@ -50,6 +50,7 @@ public static class CollectibleRenderer
         public float MaxXZBoundsLength; // For dynamic text push distance
         public float OriginalCollectibleHeight; // Height after initial scaling
         public bool IsUpsideDown;
+        public float GroundY; // Floor the server placed it on; 0 is the ice
     }
     
     private static List<ItemShowCollectibleMetadata> activeItemShowDisplays = new List<ItemShowCollectibleMetadata>();
@@ -318,6 +319,7 @@ public static class CollectibleRenderer
                 IsUpsideDown = Collectible.HasTrait(collectibleItem, "Upside Down"),
                 MaxXZBoundsLength = maxXZBoundsLength,
                 OriginalCollectibleHeight = originalHeight,
+                GroundY = position.y,
                 SpawnTime = Time.time,
             });
 
@@ -406,7 +408,7 @@ public static class CollectibleRenderer
 
                 float bobOffset = Mathf.Sin(Time.time * bobbingSpeed) * bobbingHeight;
 
-                Vector3 groundPosition = new Vector3(itemShowMetadata.displayRoot.transform.position.x, 0, itemShowMetadata.displayRoot.transform.position.z);
+                Vector3 groundPosition = new Vector3(itemShowMetadata.displayRoot.transform.position.x, itemShowMetadata.GroundY, itemShowMetadata.displayRoot.transform.position.z);
                 Vector3 currentCollectibleBasePos = groundPosition + new Vector3(0, CollectibleBaseYOffset, 0);
 
                 if (itemShowMetadata.IsUpsideDown)
@@ -425,7 +427,7 @@ public static class CollectibleRenderer
                 if (itemShowMetadata.TextBillboardRoot == null) continue;
 
                 Vector3 textGroundPosition =
-                    new Vector3(itemShowMetadata.displayRoot.transform.position.x, 0, itemShowMetadata.displayRoot.transform.position.z);
+                    new Vector3(itemShowMetadata.displayRoot.transform.position.x, itemShowMetadata.GroundY, itemShowMetadata.displayRoot.transform.position.z);
 
                 Vector3 directionToCamera = currentCamera.transform.position - textGroundPosition;
                 directionToCamera.y = 0;
@@ -479,6 +481,20 @@ public static class CollectibleRenderer
 
             activeItemShowDisplays.Remove(iscm);
         }
+    }
+
+    /// <summary>
+    /// Destroy every item show display still in the world. Called on plugin disable: the
+    /// despawn loop is driven by a Harmony postfix, so once unpatched they would stay forever.
+    /// </summary>
+    public static void Teardown()
+    {
+        foreach (ItemShowCollectibleMetadata iscm in activeItemShowDisplays.ToArray())
+        {
+            try { DestroyCollectibleDisplay(iscm); }
+            catch (Exception e) { Plugin.LogError($"Error destroying item show display on teardown: {e}"); }
+        }
+        activeItemShowDisplays.Clear();
     }
 
     // Remove displays when changing out of warmup

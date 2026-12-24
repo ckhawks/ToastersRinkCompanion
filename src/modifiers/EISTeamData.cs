@@ -31,6 +31,28 @@ public static class EISTeamData
 
     public static bool HasData => _fetched;
 
+    // Bumped on teardown so async downloads that finish after a disable drop their results.
+    private static int _generation;
+
+    /// <summary>
+    /// Plugin disable: destroys the logo textures this module created and forgets
+    /// fetched team data. Run after anything that displays the logos has cleaned up.
+    /// Idempotent.
+    /// </summary>
+    public static void Teardown()
+    {
+        _generation++;
+        foreach (var tex in _logoCache.Values)
+        {
+            if (tex != null) UnityEngine.Object.Destroy(tex);
+        }
+        _logoCache.Clear();
+        _pendingCallbacks.Clear();
+        _teamsByAcronym.Clear();
+        _fetched = false;
+        _fetching = false;
+    }
+
     public static EISTeam GetTeamByAcronym(string acronym)
     {
         return _teamsByAcronym.TryGetValue(acronym, out var team) ? team : null;
@@ -40,10 +62,12 @@ public static class EISTeamData
     {
         if (_fetched || _fetching) return;
         _fetching = true;
+        int generation = _generation;
 
         try
         {
             string json = await _http.GetStringAsync(StandingsUrl);
+            if (generation != _generation) return;
             var response = JsonConvert.DeserializeObject<StandingsResponse>(json);
             if (response?.standings == null) return;
 
@@ -67,7 +91,8 @@ public static class EISTeamData
         }
         finally
         {
-            _fetching = false;
+            if (generation == _generation)
+                _fetching = false;
         }
     }
 
@@ -108,17 +133,25 @@ public static class EISTeamData
     private static async void DownloadLogo(string acronym, string relativePath)
     {
         Texture2D result = null;
+        int generation = _generation;
         try
         {
             string url = ResourceBaseUrl + relativePath;
             byte[] data = await _http.GetByteArrayAsync(url);
 
+            // Disabled (and possibly re-enabled) while downloading: the callbacks
+            // belong to torn-down UI, so drop the result without creating a texture.
+            if (generation != _generation) return;
+
             var tex = new Texture2D(2, 2);
             if (tex.LoadImage(data))
                 result = tex;
+            else
+                UnityEngine.Object.Destroy(tex);
         }
         catch (Exception e)
         {
+            if (generation != _generation) return;
             Plugin.LogError($"EISTeamData: Failed to download logo for {acronym}: {e.Message}");
         }
 

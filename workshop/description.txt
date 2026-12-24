@@ -1,0 +1,29 @@
+[h1]Toaster's Rink Companion[/h1]
+[b]Required clientside mod for Toaster's Rink servers.[/b] It does nothing outside Toaster's Rink, so it's safe to leave on.
+
+Toaster's Rink is a set of community Puck servers with game modifiers you can vote on, training tools, collectibles and live stats on puckstats.io. This mod lets your game show and use all of it. Whenever new features come to the servers, they show up through this mod.
+
+[h2]The Companion Panel (F3)[/h2]
+Press [b]F3[/b] on a Toaster's Rink server to open the panel. It has:
+[list]
+[*][b]Actions[/b]: spawn, bring, reset and clear pucks, cones, passer, puck on a string, practice dummy, goalie trainer, drill save/load (J/K) and more.
+[*][b]Modifiers[/b]: browse every modifier, star your favourites, and start a vote.
+[*][b]Players[/b]: who's on, with live match stats.
+[*][b]Servers[/b]: every Toaster's Rink server with player counts and ping.
+[*][b]Collectibles[/b]: open cases, check your inventory, shop, trade and show off your items.
+[*][b]Feedback[/b]: send bug reports and suggestions straight from the game.
+[*][b]Settings[/b]: change keybinds, move HUD elements, and turn the extra displays on or off.
+[/list]
+
+[h2]On the ice[/h2]
+[list]
+[*]Three Stars panel at the end of each match, with a glow for the star players.
+[*]Scoreboard badges, team logo boards, the meme of the day board, and server events.
+[*]The Toaster's Rink sign above centre ice, and the server MOTD when you join.
+[/list]
+
+Settings are saved to config/ToastersRinkCompanion.json in your Puck folder, but you can change everything from the F3 > Settings tab.
+
+Need support with any of Toaster's Mods, or help with Puck modding in general? Join Toaster's Rink Discord server https://discord.gg/mCmX5dwzsj
+
+Enjoy my mods and want to support the time investment making mods for you? https://ko-fi.com/stellaric

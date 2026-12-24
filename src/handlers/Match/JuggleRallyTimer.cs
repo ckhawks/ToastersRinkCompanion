@@ -179,6 +179,28 @@ public static class JuggleRallyTimer
         Plugin.Log("JuggleRallyTimer: Cleared all active timers");
     }
 
+    /// <summary>
+    /// Plugin disable: nothing ticks the timers once the UIManager.Update patch is gone,
+    /// so take their messages out of chat rather than leave a frozen clock behind.
+    /// Must run before Clear() to find them.
+    /// </summary>
+    public static void Teardown()
+    {
+        foreach (var state in _activeTimers.Values)
+        {
+            try
+            {
+                if (state?.ChatMessage != null && ChatCompat.IsInHistory(state.ChatMessage))
+                    ChatCompat.RemoveMessage(state.ChatMessage);
+            }
+            catch (Exception e)
+            {
+                Plugin.LogError($"JuggleRallyTimer teardown: {e.Message}");
+            }
+        }
+        _activeTimers.Clear();
+    }
+
     // Patch UIManager.Update to drive our timer updates (UIChat no longer has Update in b312)
     [HarmonyPatch(typeof(UIManager), "Update")]
     public class UIChatUpdatePatch

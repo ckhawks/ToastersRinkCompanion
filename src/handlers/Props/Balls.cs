@@ -119,6 +119,37 @@ public static class Balls
         Plugin.Log("Restored puck from ball visuals.");
     }
 
+    /// <summary>
+    /// Plugin disable: strip the sphere from every live puck and show its own mesh again.
+    /// Keyed off the sphere being present, not the flag, so it still works after the
+    /// disconnect reset has cleared currentBallsEnabled.
+    /// </summary>
+    public static void Teardown()
+    {
+        currentBallsEnabled = false;
+
+        IReadOnlyList<Puck> pucks = PuckRegistry.GetPucks();
+        if (pucks == null) return;
+
+        foreach (Puck puck in pucks)
+        {
+            if (puck == null) continue;
+
+            bool hadSphere = false;
+            foreach (Transform child in puck.gameObject.transform)
+            {
+                if (child.gameObject.name != PuckVisuals.BallVisualName) continue;
+                UnityEngine.Object.Destroy(child.gameObject);
+                hadSphere = true;
+            }
+
+            if (!hadSphere) continue;
+
+            MeshRenderer puckMeshRenderer = PuckVisuals.FindPuckMeshRenderer(puck);
+            if (puckMeshRenderer != null) puckMeshRenderer.enabled = true;
+        }
+    }
+
     [HarmonyPatch(typeof(Puck), "OnNetworkPostSpawn")]
     public static class BallsNetworkPostSpawnPatch
     {

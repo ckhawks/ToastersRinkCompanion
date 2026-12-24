@@ -69,6 +69,15 @@ public static class Cones
         _spawnedCones.Clear();
     }
 
+    /// <summary>Plugin disable: remove every cone and unload the bundle.</summary>
+    public static void Teardown()
+    {
+        ClearCones();
+        _conePrefab = null;
+        if (_loadedAssetBundle != null) _loadedAssetBundle.Unload(true);
+        _loadedAssetBundle = null;
+    }
+
     private static void LoadPrefab()
     {
         if (_conePrefab != null) return;

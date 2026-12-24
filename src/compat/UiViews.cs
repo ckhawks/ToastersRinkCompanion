@@ -23,6 +23,12 @@ public static class UiViews
         return found;
     }
 
+    /// Drop the cached view lookups. Called on plugin disable.
+    public static void Clear()
+    {
+        Cache.Clear();
+    }
+
     /// The UIManager's root element, or null before the first UI load.
     public static UnityEngine.UIElements.VisualElement Root
     {

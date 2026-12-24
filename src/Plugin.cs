@@ -28,6 +28,7 @@ public class Plugin : IPuckPlugin
     public static InputAction fireAction;
     public static InputAction reloadAction;
     public static InputAction gunMenuAction;
+    public static InputAction equipWheelAction;
     public static ModSettings modSettings;
 
     public bool OnEnable()
@@ -95,6 +96,7 @@ public class Plugin : IPuckPlugin
                 RecreateAction(ref fireAction,      modSettings.fireKeybind);
                 RecreateAction(ref reloadAction,    modSettings.reloadKeybind);
                 RecreateAction(ref gunMenuAction,   modSettings.gunMenuKeybind);
+                RecreateAction(ref equipWheelAction, modSettings.equipWheelKeybind);
 
                 // Forge: piece prefabs, the grab, the fly camera and the editor. Inert until
                 // a server running TRS greets this client.
@@ -121,19 +123,90 @@ public class Plugin : IPuckPlugin
             Plugin.Log($"Disabling...");
             harmony.UnpatchSelf();
 
-            // Tear down the messaging lifecycle and input so nothing dangles or
-            // double-registers if the plugin is re-enabled in the same session.
-            try { MessagingHandler.Teardown(); } catch (Exception e) { LogError($"MessagingHandler teardown failed: {e.Message}"); }
-            try { JsonMessageRouter.Shutdown(); } catch (Exception e) { LogError($"JsonMessageRouter shutdown failed: {e.Message}"); }
+            // OnEnable sets nothing up on a dedicated server, and teardown would write vanilla
+            // stick limits over the server mod's.
+            if (IsDedicatedServer())
+            {
+                Plugin.Log($"Disabled! Goodbye!");
+                return true;
+            }
 
-            try { ToastersRinkCompanion.forge.ForgeBoot.Disable(); }
-            catch (Exception e) { LogError($"ForgeBoot.Disable failed: {e.Message}"); }
+            // Order matters; see the notes on each group. Every step is isolated so one failure
+            // doesn't leave the rest of the game modded.
 
-            try { ModEvents.UnsubscribeAll(); }
-            catch (Exception e) { LogError($"ModEvents.UnsubscribeAll failed: {e.Message}"); }
+            // Anything that tells the server a held input was released, while the router is up.
+            Teardown("GunMode", handlers.guns.GunMode.Teardown);
+            Teardown("Equipment", handlers.equipment.Equipment.Teardown);
+            Teardown("PuckBlockInput", PuckBlockInput.Teardown);
+            Teardown("PissInput", PissInput.Teardown);
+            Teardown("HandednessSwapInput", HandednessSwapInput.Teardown);
+            Teardown("FestivalFreeLook", FestivalFreeLook.Teardown);
 
-            try { ModInputCapture.Disable(); }
-            catch (Exception e) { LogError($"ModInputCapture.Disable failed: {e.Message}"); }
+            // Needs its tracked chat lines, which the session reset forgets.
+            Teardown("JuggleRallyTimer", JuggleRallyTimer.Teardown);
+            Teardown("MatchEndPanel", MatchEndPanel.Teardown);
+
+            // Same reset a disconnect runs, then stop listening to the network.
+            Teardown("Session state", MessagingHandler.ResetSessionState);
+            Teardown("MessagingHandler", MessagingHandler.Teardown);
+            Teardown("JsonMessageRouter", JsonMessageRouter.Shutdown);
+
+            // Gameplay. StickModifiers after GunMode and Equipment so no one still counts as armed.
+            Teardown("StickModifiers", StickModifiers.Teardown);
+            Teardown("FuckGoals", FuckGoals.Teardown);
+            Teardown("AIGoalieFilter", AIGoalieFilter.Teardown);
+            Teardown("TrainingHudLabel", TrainingHudLabel.Teardown);
+            Teardown("SingleGoalieTag", SingleGoalieTag.Teardown);
+
+            // Match UI, props and visuals.
+            Teardown("PositionSelectButtons", PositionSelectButtons.Teardown);
+            Teardown("ArenaPhaseLabel", ArenaPhaseLabel.Teardown);
+            Teardown("FestivalHud", FestivalHud.Teardown);
+            Teardown("ArenaMinimap", ArenaMinimap.Teardown);
+            Teardown("ServerNameAnimation", ServerNameAnimation.Teardown);
+            Teardown("PuckScale", PuckScale.Teardown);
+            Teardown("Balls", Balls.Teardown);
+            Teardown("Cubes", Cubes.Teardown);
+            Teardown("ArenaMapDisplay", ArenaMapDisplay.Teardown);
+            Teardown("HubMapDisplay", HubMapDisplay.Teardown);
+            Teardown("HubVolumetrics", HubVolumetrics.Teardown);
+            Teardown("PrefabSpawner", PrefabSpawner.TeardownAll);
+            Teardown("Cones", Cones.Teardown);
+            Teardown("Jail", Jail.Teardown);
+            Teardown("Sign", Sign.Teardown);
+            Teardown("RockEvent", RockEvent.Teardown);
+            Teardown("RockEventUI", RockEventUI.Teardown);
+            Teardown("MemeDisplay", MemeDisplay.Teardown);
+            Teardown("TeamLogoDisplay", TeamLogoDisplay.Teardown);
+            Teardown("StarPlayerGlow", StarPlayerGlow.Teardown);
+            Teardown("PissVisuals", PissVisuals.Teardown);
+            Teardown("PuckBlockOutline", PuckBlockOutline.Teardown);
+            Teardown("PuckBlockIndicator", PuckBlockIndicator.Teardown);
+
+            // F3 panel and modifier HUD. EISTeamData after TeamLogoDisplay, which shows its textures.
+            Teardown("ModifierPanelUI", modifiers.ModifierPanelUI.Teardown);
+            Teardown("VotePopupUI", modifiers.VotePopupUI.Teardown);
+            Teardown("PollMessaging", modifiers.PollMessaging.Teardown);
+            Teardown("ActiveModifiersHUD", modifiers.ActiveModifiersHUD.Teardown);
+            Teardown("EISTeamData", modifiers.EISTeamData.Teardown);
+
+            // Collectibles and core UI.
+            Teardown("Opening", collectibles.Opening.Teardown);
+            Teardown("CollectibleRenderer", collectibles.CollectibleRenderer.Teardown);
+            Teardown("CollectiblesTab", collectibles.CollectiblesTab.Teardown);
+            Teardown("ChatFormatting", ChatFormatting.Teardown);
+            Teardown("UIPopup", UIPopup.Teardown);
+            Teardown("ServerMigration", ServerMigration.Teardown);
+            Teardown("WatchPucksOf", extras.WatchPucksOf.Teardown);
+            Teardown("ClientChat", ClientChat.Teardown);
+
+            Teardown("ForgeBoot", forge.ForgeBoot.Disable);
+
+            // Unloads the bundle that case openings, item shows and Forge nameplates draw from.
+            Teardown("CollectiblePrefabs", collectibles.CollectiblePrefabs.Teardown);
+
+            Teardown("ModEvents", ModEvents.UnsubscribeAll);
+            Teardown("ModInputCapture", ModInputCapture.Disable);
 
             DisposeAction(ref panelAction);
             DisposeAction(ref drillSaveAction);
@@ -145,6 +218,11 @@ public class Plugin : IPuckPlugin
             DisposeAction(ref fireAction);
             DisposeAction(ref reloadAction);
             DisposeAction(ref gunMenuAction);
+            DisposeAction(ref equipWheelAction);
+
+            // Last: anything above may still read team colors or look up views.
+            Teardown("TeamColorAccess", TeamColorAccess.Teardown);
+            Teardown("UiViews", UiViews.Clear);
 
             Plugin.Log($"Disabled! Goodbye!");
             return true;
@@ -154,6 +232,12 @@ public class Plugin : IPuckPlugin
             Plugin.LogError($"Failed to disable: {e.Message}!");
             return false;
         }
+    }
+
+    private static void Teardown(string name, Action step)
+    {
+        try { step(); }
+        catch (Exception e) { LogError($"{name} teardown failed: {e}"); }
     }
 
     public static bool IsDedicatedServer()

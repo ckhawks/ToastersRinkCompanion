@@ -184,6 +184,56 @@ public static class PuckBlockOutline
     }
 
     /// <summary>
+    /// Plugin disable: untag every renderer, then pull our SoftOutline feature back
+    /// out of the game's renderer data and destroy it with its settings and entry. The
+    /// renderer data outlives the plugin, so a feature left in it would keep running
+    /// (and be adopted by name on the next enable). Safe if it was never installed.
+    /// </summary>
+    public static void Teardown()
+    {
+        ClearAll();
+
+        try
+        {
+            var ppm = Object.FindFirstObjectByType<PostProcessing>();
+            var rendererData = ppm == null ? null : typeof(PostProcessing)
+                .GetField("universalRendererData", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(ppm) as UniversalRendererData;
+
+            if (rendererData != null)
+            {
+                int removed = rendererData.rendererFeatures
+                    .RemoveAll(f => f != null && (f == _feature || f.name == "TR Puck Block Outline"));
+
+                if (removed > 0)
+                {
+                    try { rendererData.SetDirty(); }
+                    catch (Exception e) { Plugin.LogWarning($"PuckBlockOutline: SetDirty threw: {e.Message}"); }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"PuckBlockOutline: could not remove the outline feature: {e.Message}");
+        }
+
+        if (_feature != null)
+        {
+            try { _feature.Dispose(); }
+            catch (Exception e) { Plugin.LogWarning($"PuckBlockOutline: feature Dispose threw: {e.Message}"); }
+            Object.Destroy(_feature);
+        }
+
+        if (_outlineEntry != null) Object.Destroy(_outlineEntry);
+        if (_outlineSettings != null) Object.Destroy(_outlineSettings);
+
+        _feature = null;
+        _outlineEntry = null;
+        _outlineSettings = null;
+        _featureInstalled = false;
+    }
+
+    /// <summary>
     /// The body renderers for a client, minus the nameplate text. "Number" and
     /// "Username" sit on the Player Mesh layer too, so a blanket tag would outline
     /// the floating text above the player.

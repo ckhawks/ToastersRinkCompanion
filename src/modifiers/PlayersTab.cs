@@ -608,6 +608,16 @@ public static class PlayersTab
         }
     }
 
+    /// <summary>
+    /// Plugin disable: removes the mod tooltip (parented to the panel's visual tree root,
+    /// not our panel, so destroying the panel would leave it behind) and resets state.
+    /// </summary>
+    public static void Teardown()
+    {
+        HideModTooltip();
+        _expandedPlayers.Clear();
+    }
+
     // Small colored badge for a chat role. Label = uppercased slug; color derived from the first
     // <color=#hex> in the role's chat markup (falls back to a neutral gray).
     private static VisualElement BuildRoleBadge(ChatFormatting.RoleDefinition role)

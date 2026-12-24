@@ -79,6 +79,11 @@ public static class AIGoalieFilter
 
         Color eyeColor = player.Team == PlayerTeam.Red ? RedEyeColor : BlueEyeColor;
 
+        // Remember what the head looked like before the first robot pass, so Teardown can put it back.
+        var original = OriginalFor(playerHead);
+        bool capture = !original.CapturedAppearance;
+        original.CapturedAppearance = true;
+
         var renderers = playerHead.GetComponentsInChildren<MeshRenderer>(true);
         foreach (var renderer in renderers)
         {
@@ -86,10 +91,12 @@ public static class AIGoalieFilter
 
             if (rendererName == "head")
             {
+                if (capture) CaptureMaterials(original, renderer);
                 SetRendererColor(renderer, RobotSkinColor);
             }
             else if (rendererName == "eyes")
             {
+                if (capture) CaptureMaterials(original, renderer);
                 SetRendererColor(renderer, eyeColor);
                 // Enable emission for a glowing effect
                 foreach (var mat in renderer.materials)
@@ -104,9 +111,94 @@ public static class AIGoalieFilter
             else if (rendererName == "cage")
             {
                 // Hide the cage so the robot face/eyes are visible
+                if (capture) original.Renderers.Add((renderer, renderer.enabled));
                 renderer.enabled = false;
             }
         }
+    }
+
+    /// <summary>A bot head's state before the robot look, restored on plugin disable.</summary>
+    private class RobotOriginal
+    {
+        public bool CapturedAppearance;
+        public GameObject ActivatedHeadgear;
+        public readonly List<(Renderer Renderer, bool Enabled)> Renderers = new();
+        public readonly List<MaterialOriginal> Materials = new();
+    }
+
+    private class MaterialOriginal
+    {
+        public Material Material;
+        public Color Color;
+        public Color? BaseColor;
+        public Color? BaseColorFactor;
+        public Color? EmissionColor;
+        public Color? EmissiveColor;
+        public bool EmissionKeyword;
+    }
+
+    private static readonly Dictionary<PlayerHead, RobotOriginal> RobotOriginals = new();
+
+    private static RobotOriginal OriginalFor(PlayerHead playerHead)
+    {
+        if (!RobotOriginals.TryGetValue(playerHead, out var original))
+        {
+            // Bots respawn all match long; drop heads that have since been destroyed.
+            foreach (var dead in RobotOriginals.Keys.Where(head => head == null).ToList())
+                RobotOriginals.Remove(dead);
+
+            original = new RobotOriginal();
+            RobotOriginals[playerHead] = original;
+        }
+
+        return original;
+    }
+
+    private static void CaptureMaterials(RobotOriginal original, MeshRenderer renderer)
+    {
+        foreach (var mat in renderer.materials)
+        {
+            if (mat == null) continue;
+
+            original.Materials.Add(new MaterialOriginal
+            {
+                Material = mat,
+                Color = mat.color,
+                BaseColor = mat.HasProperty("_BaseColor") ? (Color?)mat.GetColor("_BaseColor") : null,
+                BaseColorFactor = mat.HasProperty("baseColorFactor") ? (Color?)mat.GetColor("baseColorFactor") : null,
+                EmissionColor = mat.HasProperty("_EmissionColor") ? (Color?)mat.GetColor("_EmissionColor") : null,
+                EmissiveColor = mat.HasProperty("_EmissiveColor") ? (Color?)mat.GetColor("_EmissiveColor") : null,
+                EmissionKeyword = mat.IsKeywordEnabled("_EMISSION"),
+            });
+        }
+    }
+
+    private static void RestoreRobotAppearances()
+    {
+        foreach (var kvp in RobotOriginals)
+        {
+            if (kvp.Key == null) continue;
+            var original = kvp.Value;
+
+            foreach (var m in original.Materials)
+            {
+                if (m.Material == null) continue;
+
+                m.Material.color = m.Color;
+                if (m.BaseColor.HasValue) m.Material.SetColor("_BaseColor", m.BaseColor.Value);
+                if (m.BaseColorFactor.HasValue) m.Material.SetColor("baseColorFactor", m.BaseColorFactor.Value);
+                if (m.EmissionColor.HasValue) m.Material.SetColor("_EmissionColor", m.EmissionColor.Value);
+                if (m.EmissiveColor.HasValue) m.Material.SetColor("_EmissiveColor", m.EmissiveColor.Value);
+                if (!m.EmissionKeyword) m.Material.DisableKeyword("_EMISSION");
+            }
+
+            foreach (var (renderer, enabled) in original.Renderers)
+                if (renderer != null) renderer.enabled = enabled;
+
+            if (original.ActivatedHeadgear != null) original.ActivatedHeadgear.SetActive(false);
+        }
+
+        RobotOriginals.Clear();
     }
 
     private static void SetRendererColor(MeshRenderer renderer, Color color)
@@ -162,6 +254,7 @@ public static class AIGoalieFilter
         if (goalieHeadgear != null)
         {
             goalieHeadgear.GameObject.SetActive(true);
+            OriginalFor(playerHead).ActivatedHeadgear = goalieHeadgear.GameObject;
             Debug.Log($"[AIGoalieFilter] Activated goalie headgear ID={goalieHeadgear.ID}");
         }
         else
@@ -333,6 +426,46 @@ public static class AIGoalieFilter
         catch (System.Exception e)
         {
             Debug.LogError($"[AIGoalieFilter] Error removing existing AI goalies: {e}");
+        }
+    }
+
+    private static readonly MethodInfo ViewMarkDirtyMethod = AccessTools.Method(typeof(UIView), "MarkDirty", Type.EmptyTypes);
+
+    /// <summary>
+    /// Plugin disable: takes the bot filter off the scoreboard, repaints the scoreboard header
+    /// and team select counts with the real numbers, and puts bot heads back as they were.
+    /// Run after Harmony has unpatched, so the repaints are vanilla.
+    /// </summary>
+    public static void Teardown()
+    {
+        try
+        {
+            var scoreboard = UiViews.Get<UIScoreboard>();
+            if (scoreboard != null)
+            {
+                var rows = ScoreboardPlayerRowsField?.GetValue(scoreboard) as TableRows<Player>;
+                rows?.SetFilter(null);
+                rows?.Filter();
+                ViewMarkDirtyMethod?.Invoke(scoreboard, null);
+            }
+
+            var teamSelect = UiViews.Get<UITeamSelect>();
+            if (teamSelect != null)
+            {
+                TeamSelectStyleCountsMethod?.Invoke(teamSelect, null);
+                ViewMarkDirtyMethod?.Invoke(teamSelect, null);
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AIGoalieFilter] Scoreboard teardown failed: {e.Message}");
+        }
+
+        try { RestoreRobotAppearances(); }
+        catch (Exception e)
+        {
+            RobotOriginals.Clear();
+            Debug.LogError($"[AIGoalieFilter] Robot appearance restore failed: {e.Message}");
         }
     }
 

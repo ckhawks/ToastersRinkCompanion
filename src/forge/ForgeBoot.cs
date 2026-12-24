@@ -26,6 +26,10 @@ public static class ForgeBoot
     /// TRS has a matching flag. Flip both together.
     /// </summary>
     public static readonly bool Released = false;
+
+    private static GameObject _fly;
+    private static GameObject _edit;
+
     public static void Enable()
     {
         if (!Released)
@@ -62,18 +66,25 @@ public static class ForgeBoot
 
         // Free-fly camera. Entering asks the server for a ghost so other players can see
         // where you went.
-        var fly = new GameObject("ForgeFly").AddComponent<ForgeFly>();
-        Object.DontDestroyOnLoad(fly.gameObject);
+        _fly = new GameObject("ForgeFly");
+        _fly.AddComponent<ForgeFly>();
+        Object.DontDestroyOnLoad(_fly);
 
         // The editing half: pick, drag, resize, delete, spawn. Inert unless the fly camera
         // is active and the server said this player may edit.
-        var edit = new GameObject("ForgeEdit").AddComponent<ForgeEdit>();
-        Object.DontDestroyOnLoad(edit.gameObject);
+        _edit = new GameObject("ForgeEdit");
+        _edit.AddComponent<ForgeEdit>();
+        Object.DontDestroyOnLoad(_edit);
     }
 
     public static void Disable()
     {
         if (!Released) return;
+
+        if (_edit != null) Object.Destroy(_edit);
+        if (_fly != null) Object.Destroy(_fly);
+        _edit = null;
+        _fly = null;
 
         PieceGrabClient.Shutdown();
         PieceHighlight.Shutdown();

@@ -25,6 +25,17 @@ public static class SettingsTab
         _listeningPreviousText = null;
     }
 
+    /// <summary>
+    /// Plugin disable: drops any pending keybind capture so its callback (which
+    /// recreates Plugin input actions) can't fire against a disabled plugin.
+    /// </summary>
+    public static void Teardown()
+    {
+        _listeningButton = null;
+        _listeningCallback = null;
+        _listeningPreviousText = null;
+    }
+
     public static void ApplyListening(string bindingPath)
     {
         if (_listeningButton == null) return;
@@ -162,6 +173,13 @@ public static class SettingsTab
             settings.gunMenuKeybind = val;
             settings.Save();
             Plugin.RecreateAction(ref Plugin.gunMenuAction, val);
+        });
+
+        BuildKeybindRow(scrollView, "Equipment Wheel (hold)", settings.equipWheelKeybind, val =>
+        {
+            settings.equipWheelKeybind = val;
+            settings.Save();
+            Plugin.RecreateAction(ref Plugin.equipWheelAction, val);
         });
 
         BuildColorRow(scrollView, "Puck Block Color", settings.puckBlockColor, val =>

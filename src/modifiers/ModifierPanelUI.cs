@@ -222,6 +222,9 @@ public static class ModifierPanelUI
         if (hockey) RegisterTab("Collectibles", ToastersRinkCompanion.collectibles.CollectiblesTab.BuildContent);
         RegisterTab("Feedback", FeedbackTab.BuildContent);
         RegisterTab("Settings", SettingsTab.BuildContent);
+        // Map lighting knobs; only with lightingDebug set by hand in the settings file.
+        if (Plugin.modSettings != null && Plugin.modSettings.lightingDebug)
+            RegisterTab("Lighting", LightingDebugTab.BuildContent);
 
         _isSetup = true;
 
@@ -337,6 +340,11 @@ public static class ModifierPanelUI
 
     public static void Destroy()
     {
+        // Destroying while open must not strand the input capture (cursor freed,
+        // game input blocked) with nothing left on screen to close it.
+        ModInputCapture.Release(typeof(ModifierPanelUI));
+        VotePopupUI.HidePreview();
+
         if (_overlay != null)
         {
             _overlay.RemoveFromHierarchy();
@@ -345,9 +353,29 @@ public static class ModifierPanelUI
         _panel = null;
         _tabBar = null;
         _contentArea = null;
+        _versionLabel = null;
         _tabs.Clear();
         _activeTabIndex = -1;
         _isSetup = false;
         _isVisible = false;
+    }
+
+    /// <summary>
+    /// Plugin disable: removes the panel from the game UI, releases input capture,
+    /// and drops every tab's references into the destroyed tree so a later enable
+    /// rebuilds cleanly. Idempotent; safe if the panel was never built.
+    /// </summary>
+    public static void Teardown()
+    {
+        try { SettingsTab.Teardown(); } catch { }
+        try { PlayersTab.Teardown(); } catch { }
+        try { ModifierListTab.Teardown(); } catch { }
+        try { AdminTab.Teardown(); } catch { }
+        try { ServersTab.Teardown(); } catch { }
+        try { DonorsTab.Teardown(); } catch { }
+        try { FeedbackTab.Clear(); } catch { }
+
+        Destroy();
+        _hideFrame = -1;
     }
 }

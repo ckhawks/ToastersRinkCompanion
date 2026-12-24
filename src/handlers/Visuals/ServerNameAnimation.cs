@@ -30,6 +30,8 @@ public static class ServerNameAnimation
     private class AnimState
     {
         public string InvertedText;
+        public string OriginalText;
+        public IVisualElementScheduledItem Ticker;
         public Label NameLabel;
         public Label PlayersLabel;
         public Label PingLabel;
@@ -160,6 +162,7 @@ public static class ServerNameAnimation
         var state = new AnimState
         {
             InvertedText = invertedText,
+            OriginalText = originalText,
             NameLabel = nameLabel,
             PlayersLabel = playersLabel,
             PingLabel = pingLabel,
@@ -175,7 +178,7 @@ public static class ServerNameAnimation
         serverEl.RegisterCallback<MouseEnterEvent>(OnMouseEnter);
         serverEl.RegisterCallback<MouseLeaveEvent>(OnMouseLeave);
 
-        serverEl.schedule
+        state.Ticker = serverEl.schedule
             .Execute(() => UpdateAnimation(serverEl))
             .Every(IntervalMs);
 
@@ -194,21 +197,59 @@ public static class ServerNameAnimation
             state.IsHovered = false;
     }
 
-    private static void StopAnimation(VisualElement serverEl)
+    private static void StopAnimation(VisualElement serverEl, bool restoreText = false)
     {
         if (!_animatedRows.TryGetValue(serverEl, out var state)) return;
+        state.Ticker?.Pause();
         state.ShimmerOverlay?.RemoveFromHierarchy();
         state.CornerCutTR?.RemoveFromHierarchy();
         state.CornerCutBL?.RemoveFromHierarchy();
         serverEl.UnregisterCallback<MouseEnterEvent>(OnMouseEnter);
         serverEl.UnregisterCallback<MouseLeaveEvent>(OnMouseLeave);
+
+        // Vanilla styles rows through USS classes only, so clearing our inline values
+        // hands the row straight back to the game's look.
+        serverEl.style.backgroundColor = StyleKeyword.Null;
+        serverEl.style.overflow = StyleKeyword.Null;
+        serverEl.style.borderTopLeftRadius = StyleKeyword.Null;
+        serverEl.style.borderTopRightRadius = StyleKeyword.Null;
+        serverEl.style.borderBottomLeftRadius = StyleKeyword.Null;
+        serverEl.style.borderBottomRightRadius = StyleKeyword.Null;
+        if (state.PlayersLabel != null) state.PlayersLabel.style.color = StyleKeyword.Null;
+        if (state.PingLabel != null) state.PingLabel.style.color = StyleKeyword.Null;
+
+        // The game only rewrites the name when it refreshes the row; on disable put the
+        // original back ourselves.
+        if (restoreText && state.NameLabel != null) state.NameLabel.text = state.OriginalText;
+
         _animatedRows.Remove(serverEl);
+    }
+
+    /// <summary>
+    /// Plugin disable: stop every row's ticker and give each row its vanilla styling and
+    /// name text back. Safe to call repeatedly.
+    /// </summary>
+    public static void Teardown()
+    {
+        foreach (var serverEl in new List<VisualElement>(_animatedRows.Keys))
+        {
+            try
+            {
+                StopAnimation(serverEl, restoreText: true);
+            }
+            catch (System.Exception e)
+            {
+                Plugin.LogError($"ServerNameAnimation teardown: {e.Message}");
+            }
+        }
+        _animatedRows.Clear();
     }
 
     private static void UpdateAnimation(VisualElement serverEl)
     {
         if (!_animatedRows.TryGetValue(serverEl, out var state) || serverEl.panel == null)
         {
+            if (state != null) state.Ticker?.Pause();
             _animatedRows.Remove(serverEl);
             return;
         }
@@ -267,6 +308,9 @@ public static class ServerNameAnimation
         }
         if (detached == null) return;
         foreach (var serverEl in detached)
+        {
+            _animatedRows[serverEl].Ticker?.Pause();
             _animatedRows.Remove(serverEl);
+        }
     }
 }

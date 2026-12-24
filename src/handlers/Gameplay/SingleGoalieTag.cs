@@ -101,4 +101,21 @@ public static class SingleGoalieTag
     {
         element?.Q<Label>("TRC_SGLabel")?.RemoveFromHierarchy();
     }
+
+    /// <summary>Plugin disable: strips every [SG] label we injected into the game's UI.</summary>
+    public static void Teardown()
+    {
+        try
+        {
+            var root = UiViews.Root;
+            if (root == null) return;
+
+            foreach (var label in root.Query<Label>("TRC_SGLabel").ToList())
+                label.RemoveFromHierarchy();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"[SingleGoalieTag] Teardown failed: {e.Message}");
+        }
+    }
 }
