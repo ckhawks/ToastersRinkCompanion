@@ -274,7 +274,8 @@ public static class HubCasino
         _root.style.position = Position.Absolute;
         _root.style.left = 0;
         _root.style.right = 0;
-        _root.style.bottom = 12;
+        // Above the game's speed bar along the bottom.
+        _root.style.bottom = 54;
         _root.style.alignItems = Align.Center;
         _root.pickingMode = PickingMode.Ignore;
 
@@ -312,21 +313,39 @@ public static class HubCasino
     {
         var row = Row();
         row.style.justifyContent = Justify.SpaceBetween;
+        var left = Row();
         var title = Text(v.title, 22, Gold);
         title.style.unityFontStyleAndWeight = FontStyle.Bold;
-        row.Add(title);
-
-        var right = Row();
+        left.Add(title);
         string rules = v.kind == "poker"
             ? $"Blinds {v.smallBlind}/{v.bigBlind}"
-            : $"Bets {v.minBet} to {v.maxBet} · blackjack pays 3:2";
+            : $"Bets {v.minBet}\u2013{v.maxBet}  \u00b7  Blackjack pays 3:2";
         var rulesLabel = Text(rules, 13, Muted);
-        rulesLabel.style.marginRight = 16;
-        right.Add(rulesLabel);
-        var bal = Text($"T$ {v.balance:N0}{(v.testMoney ? " (play money)" : "")}", 16, Color.white);
-        bal.style.marginRight = 12;
+        rulesLabel.style.marginLeft = 14;
+        left.Add(rulesLabel);
+        row.Add(left);
+
+        var right = Row();
+        var bal = new VisualElement();
+        bal.style.flexDirection = FlexDirection.Row;
+        bal.style.alignItems = Align.Center;
+        bal.style.height = 28;
+        bal.style.paddingLeft = 12;
+        bal.style.paddingRight = 12;
+        bal.style.marginRight = 8;
+        bal.style.backgroundColor = new Color(0f, 0f, 0f, 0.35f);
+        Round(bal, 14);
+        var amount = Text($"T$ {v.balance:N0}", 15, Color.white);
+        amount.style.unityFontStyleAndWeight = FontStyle.Bold;
+        bal.Add(amount);
+        if (v.testMoney)
+        {
+            var play = Text("PLAY MONEY", 10, Muted);
+            play.style.marginLeft = 8;
+            bal.Add(play);
+        }
         right.Add(bal);
-        right.Add(Button("Leave  (Esc)", Leave, true, small: true));
+        right.Add(Button("Leave  Esc", Leave, true, small: true, look: Look.Quiet));
         row.Add(right);
         return row;
     }
@@ -421,7 +440,7 @@ public static class HubCasino
         var acts = new HashSet<string>(v.actions ?? Array.Empty<string>());
         if (acts.Contains("hit"))
         {
-            row.Add(Button("Hit", () => Send("hit"), true));
+            row.Add(Button("Hit", () => Send("hit"), true, look: Look.Main));
             row.Add(Button("Stand", () => Send("stand"), true));
             row.Add(Button("Double", () => Send("double"), acts.Contains("double")));
             row.Add(Button("Split", () => Send("split"), acts.Contains("split")));
@@ -429,9 +448,9 @@ public static class HubCasino
         }
         if (acts.Contains("bet"))
         {
-            row.Add(AmountStepper(v.minBet, v.maxBet, Chips, v.minBet));
-            row.Add(Button($"Bet {_amount}", () => Send("bet", _amount), _amount <= v.balance + MyStack(v)));
-            if (acts.Contains("clear")) row.Add(Button("Take back", () => Send("clear"), true));
+            row.Add(ChipPicker(v.minBet, v.maxBet));
+            row.Add(Button($"Bet {_amount:N0}", () => Send("bet", _amount), _amount <= v.balance + MyStack(v), look: Look.Main));
+            if (acts.Contains("clear")) row.Add(Button("Take back", () => Send("clear"), true, look: Look.Quiet));
             if (acts.Contains("deal")) row.Add(Button("Deal now", () => Send("deal"), true));
             return row;
         }
@@ -490,20 +509,20 @@ public static class HubCasino
         var acts = new HashSet<string>(v.actions ?? Array.Empty<string>());
         if (acts.Contains("fold"))
         {
-            row.Add(Button("Fold", () => Send("fold"), true));
-            if (acts.Contains("check")) row.Add(Button("Check", () => Send("check"), true));
-            if (acts.Contains("call")) row.Add(Button($"Call {v.toCall}", () => Send("call"), true));
+            row.Add(Button("Fold", () => Send("fold"), true, look: Look.Quiet));
+            if (acts.Contains("check")) row.Add(Button("Check", () => Send("check"), true, look: Look.Main));
+            if (acts.Contains("call")) row.Add(Button($"Call {v.toCall:N0}", () => Send("call"), true, look: Look.Main));
             if (acts.Contains("raise"))
             {
                 long step = Math.Max(1, v.bigBlind);
                 long half = Math.Max(v.minRaiseTo, v.pot / 2 + v.toCall);
                 long full = Math.Max(v.minRaiseTo, v.pot + v.toCall);
-                row.Add(AmountStepper(v.minRaiseTo, v.maxRaiseTo, new[] { step, step * 5 }, step));
-                row.Add(Button("½ pot", () => { _amount = Math.Min(half, v.maxRaiseTo); Rebuild(); }, true, small: true));
-                row.Add(Button("Pot", () => { _amount = Math.Min(full, v.maxRaiseTo); Rebuild(); }, true, small: true));
-                row.Add(Button($"Raise to {_amount}", () => Send("raise", _amount), true));
+                row.Add(AmountStepper(v.minRaiseTo, v.maxRaiseTo, step));
+                row.Add(Button("\u00bd pot", () => { _amount = Math.Min(half, v.maxRaiseTo); Rebuild(); }, true, small: true, look: Look.Quiet));
+                row.Add(Button("Pot", () => { _amount = Math.Min(full, v.maxRaiseTo); Rebuild(); }, true, small: true, look: Look.Quiet));
+                row.Add(Button($"Raise to {_amount:N0}", () => Send("raise", _amount), true));
             }
-            if (acts.Contains("allin")) row.Add(Button($"All in {v.maxRaiseTo}", () => Send("allin"), true));
+            if (acts.Contains("allin")) row.Add(Button($"All in {v.maxRaiseTo:N0}", () => Send("allin"), true));
             return row;
         }
         string wait = v.turn >= 0 && v.seats != null && v.turn < v.seats.Length && v.seats[v.turn] != null
@@ -520,7 +539,8 @@ public static class HubCasino
     {
         var box = new VisualElement();
         box.style.width = width;
-        box.style.minHeight = 92;
+        box.style.height = 104;
+        box.style.alignItems = Align.Center;
         box.style.marginLeft = 3;
         box.style.marginRight = 3;
         box.style.marginTop = 3;
@@ -533,8 +553,9 @@ public static class HubCasino
         bool turn = v.turn == index && s != null;
         UIHelpers.SetBorder(box, turn ? 2 : 1, turn ? TurnColor : index == v.you ? Gold : new Color(1f, 1f, 1f, 0.08f));
         var name = Row();
-        string label = s == null ? "Empty" : s.name;
-        var n = Text(label, 14, s == null ? new Color(1f, 1f, 1f, 0.25f) : index == v.you ? Gold : Color.white);
+        name.style.justifyContent = Justify.Center;
+        string label = s == null ? "Open seat" : s.name;
+        var n = Text(label, 13, s == null ? new Color(1f, 1f, 1f, 0.25f) : index == v.you ? Gold : Color.white);
         n.style.unityFontStyleAndWeight = FontStyle.Bold;
         n.style.overflow = Overflow.Hidden;
         n.style.maxWidth = width - 30;
@@ -556,19 +577,33 @@ public static class HubCasino
         return l;
     }
 
-    /// <summary>The amount, with buttons that take it down and up by each step, kept within min..max.</summary>
-    private static VisualElement AmountStepper(long min, long max, long[] steps, long floor)
+    /// <summary>The amount in gold between a minus and a plus that move it by step, kept within min..max.</summary>
+    private static VisualElement AmountStepper(long min, long max, long step)
     {
         var row = Row();
-        row.style.marginRight = 8;
-        foreach (var step in steps.Reverse())
-            row.Add(Button($"-{step}", () => { _amount = Math.Max(min, _amount - step); Rebuild(); }, _amount - step >= min, small: true));
-        var amt = Text($"{_amount:N0}", 20, Gold);
-        amt.style.minWidth = 70;
+        row.style.marginRight = 6;
+        row.Add(Button("\u2212", () => { _amount = Math.Max(min, _amount - step); Rebuild(); }, _amount - step >= min, small: true));
+        var amt = Text($"{_amount:N0}", 22, Gold);
+        amt.style.minWidth = 76;
+        amt.style.unityFontStyleAndWeight = FontStyle.Bold;
         amt.style.unityTextAlign = TextAnchor.MiddleCenter;
         row.Add(amt);
-        foreach (var step in steps)
-            row.Add(Button($"+{step}", () => { _amount = Math.Min(max, _amount + step); Rebuild(); }, _amount + step <= max, small: true));
+        row.Add(Button("+", () => { _amount = Math.Min(max, _amount + step); Rebuild(); }, _amount + step <= max, small: true));
+        return row;
+    }
+
+    /// <summary>Blackjack's bet: chips that add to it, the amount, and a reset back to the table minimum.</summary>
+    private static VisualElement ChipPicker(long min, long max)
+    {
+        var row = Row();
+        row.style.marginRight = 10;
+        foreach (var chip in Chips) row.Add(ChipButton(chip, max));
+        var amt = Text($"{_amount:N0}", 22, Gold);
+        amt.style.minWidth = 76;
+        amt.style.unityFontStyleAndWeight = FontStyle.Bold;
+        amt.style.unityTextAlign = TextAnchor.MiddleCenter;
+        row.Add(amt);
+        row.Add(Button("Reset", () => { _amount = min; Rebuild(); }, _amount > min, small: true, look: Look.Quiet));
         return row;
     }
 
@@ -647,8 +682,8 @@ public static class HubCasino
     {
         var row = Row();
         row.style.justifyContent = Justify.Center;
-        row.style.marginTop = 8;
-        row.style.minHeight = 40;
+        row.style.marginTop = 10;
+        row.style.minHeight = 42;
         return row;
     }
 
@@ -672,24 +707,114 @@ public static class HubCasino
         return l;
     }
 
-    private static Button Button(string text, Action click, bool enabled, bool small = false)
+    private enum Look
+    {
+        Plain,
+        Main,
+        Quiet,
+    }
+
+    private static readonly Color ButtonBg = new(0.16f, 0.17f, 0.16f, 1f);
+    private static readonly Color ButtonHover = new(0.24f, 0.25f, 0.24f, 1f);
+    private static readonly Color MainText = new(0.12f, 0.08f, 0.02f, 1f);
+
+    /// <summary>
+    /// A button with its text centred both ways. Main is the action you most likely want (gold), Plain the
+    /// others, Quiet an outline for leaving or folding.
+    /// </summary>
+    private static Button Button(string text, Action click, bool enabled, bool small = false, Look look = Look.Plain)
     {
         var b = new Button(() =>
         {
             if (enabled) click();
         }) { text = text };
-        b.style.fontSize = small ? 13 : 16;
+        b.style.fontSize = small ? 13 : 15;
+        b.style.unityFontStyleAndWeight = FontStyle.Bold;
+        b.style.unityTextAlign = TextAnchor.MiddleCenter;
         b.style.height = small ? 28 : 36;
-        b.style.minWidth = small ? 40 : 90;
+        b.style.minWidth = small ? 44 : 96;
+        b.style.marginLeft = 4;
+        b.style.marginRight = 4;
+        b.style.marginTop = 0;
+        b.style.marginBottom = 0;
+        b.style.paddingLeft = small ? 10 : 16;
+        b.style.paddingRight = small ? 10 : 16;
+        b.style.paddingTop = 0;
+        b.style.paddingBottom = 0;
+        Round(b, 6);
+
+        Color bg, hover, fg, edge;
+        switch (look)
+        {
+            case Look.Main:
+                bg = Gold;
+                hover = new Color(1f, 0.86f, 0.5f);
+                fg = MainText;
+                edge = Gold;
+                break;
+            case Look.Quiet:
+                bg = new Color(0f, 0f, 0f, 0f);
+                hover = new Color(1f, 1f, 1f, 0.08f);
+                fg = new Color(1f, 1f, 1f, 0.8f);
+                edge = new Color(1f, 1f, 1f, 0.25f);
+                break;
+            default:
+                bg = ButtonBg;
+                hover = ButtonHover;
+                fg = Color.white;
+                edge = new Color(1f, 1f, 1f, 0.12f);
+                break;
+        }
+        b.style.backgroundColor = bg;
+        b.style.color = fg;
+        UIHelpers.SetBorder(b, 1, edge);
+        if (enabled)
+        {
+            b.RegisterCallback<MouseEnterEvent>(_ => b.style.backgroundColor = hover);
+            b.RegisterCallback<MouseLeaveEvent>(_ => b.style.backgroundColor = bg);
+        }
+        else
+        {
+            b.style.opacity = 0.35f;
+        }
+        b.SetEnabled(enabled);
+        return b;
+    }
+
+    /// <summary>A round chip that adds its value to the bet, in the chip colours on the tables.</summary>
+    private static Button ChipButton(long value, long max)
+    {
+        Color face = value switch
+        {
+            <= 10 => new Color(0.93f, 0.93f, 0.9f),
+            <= 25 => new Color(0.82f, 0.12f, 0.12f),
+            <= 100 => new Color(0.12f, 0.55f, 0.25f),
+            _ => new Color(0.1f, 0.1f, 0.1f),
+        };
+        bool ok = _amount + value <= max;
+        var b = new Button(() =>
+        {
+            if (!ok) return;
+            _amount = Math.Min(max, _amount + value);
+            Rebuild();
+        }) { text = value.ToString() };
+        b.style.width = 40;
+        b.style.height = 40;
         b.style.marginLeft = 3;
         b.style.marginRight = 3;
-        b.style.paddingLeft = 10;
-        b.style.paddingRight = 10;
-        b.style.color = enabled ? Color.white : new Color(1f, 1f, 1f, 0.3f);
-        b.style.backgroundColor = enabled ? UIHelpers.BgButton : UIHelpers.BgButtonDisabled;
-        UIHelpers.SetBorder(b, 1, enabled ? UIHelpers.BorderGray : UIHelpers.BorderDark);
-        Round(b, 5);
-        b.SetEnabled(enabled);
+        b.style.paddingLeft = 0;
+        b.style.paddingRight = 0;
+        b.style.paddingTop = 0;
+        b.style.paddingBottom = 0;
+        b.style.fontSize = 12;
+        b.style.unityFontStyleAndWeight = FontStyle.Bold;
+        b.style.unityTextAlign = TextAnchor.MiddleCenter;
+        b.style.backgroundColor = face;
+        b.style.color = value <= 10 ? MainText : Color.white;
+        UIHelpers.SetBorder(b, 3, new Color(1f, 1f, 1f, 0.55f));
+        Round(b, 20);
+        if (!ok) b.style.opacity = 0.35f;
+        b.SetEnabled(ok);
         return b;
     }
 
