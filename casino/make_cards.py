@@ -3,47 +3,54 @@
 Rows 0-3 are clubs, diamonds, hearts, spades; columns are 2..10, J, Q, K, A (rank 2 in column 0).
 Row 4 column 0 is the back. Companion (handlers/Props/CasinoCardArt.cs) cuts cards out by that layout.
 
-Run: python casino/make_cards.py   (writes casino/cards.png and casino/cards_preview.png)
+Faces are the brutalist look the user picked (2026-12-23): concrete white, heavy Bahnschrift indices,
+orange for hearts and diamonds, no toasters on the faces. Backs use the user's own logo art
+(ModelStyleKit models/hub-hall/assets/branding/toastersrink2-toaster.png and -bg.png) and halftone
+dots; BACKS lists the options, and BACK picks the one that goes into the atlas.
+
+Run: python casino/make_cards.py [back]   (writes casino/cards.png and casino/cards_preview.png)
 """
 
 import math
 import os
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOGO = r"C:\PuckModdingTools\ModelStyleKit\models\hub-hall\assets\branding\toastersrink6.png"
+BRAND = r"C:\PuckModdingTools\ModelStyleKit\models\hub-hall\assets\branding"
 FONTS = r"C:\Windows\Fonts"
 
+# Drawn at twice the size and scaled down, for clean edges and dots.
+SS = 2
 W, H = 200, 280
-R = 16
+R = 14
 COLS, ROWS = 13, 5
 
-CREAM = (247, 242, 232, 255)
-INK = (24, 22, 22, 255)
-RED = (196, 28, 36, 255)
-ORANGE = (226, 128, 36, 255)
-DEEP = (34, 22, 18, 255)
-GOLD = (232, 170, 70, 255)
+FACE = (233, 230, 224, 255)
+FACE_EDGE = (185, 180, 170, 255)
+STRIP = (215, 210, 200, 255)
+INK = (29, 29, 29, 255)
+ORANGE = (224, 102, 26, 255)
+CONCRETE = (143, 140, 134, 255)
 
 SUITS = "cdhs"
 GLYPH = {"c": "\u2663", "d": "\u2666", "h": "\u2665", "s": "\u2660"}
 RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
 
-
-def font(name, size):
-    return ImageFont.truetype(os.path.join(FONTS, name), size)
+BACK = "toaster_dots"
 
 
-F_RANK = font("bahnschrift.ttf", 46)
-F_SUIT_SMALL = font("seguisym.ttf", 34)
-F_PIP = font("seguisym.ttf", 44)
-F_ACE = font("seguisym.ttf", 150)
-F_FACE = font("bahnschrift.ttf", 64)
-F_BRAND = font("bahnschrift.ttf", 17)
+def bahn(size, style="Bold"):
+    f = ImageFont.truetype(os.path.join(FONTS, "bahnschrift.ttf"), size * SS)
+    f.set_variation_by_name(style)
+    return f
 
-# Pip layouts on a 3 x 7 grid (column 0..2, row 0..6); pips in the lower half are drawn upside down.
+
+def sym(size):
+    return ImageFont.truetype(os.path.join(FONTS, "seguisym.ttf"), size * SS)
+
+
 PIPS = {
     2: [(1, 0), (1, 6)],
     3: [(1, 0), (1, 3), (1, 6)],
@@ -57,24 +64,26 @@ PIPS = {
 }
 
 
-def card_mask():
-    m = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(m).rounded_rectangle((0, 0, W - 1, H - 1), R, fill=255)
+def S(v):
+    return int(round(v * SS))
+
+
+def canvas(fill=(0, 0, 0, 0)):
+    return Image.new("RGBA", (W * SS, H * SS), fill)
+
+
+def mask():
+    m = Image.new("L", (W * SS, H * SS), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, W * SS - 1, H * SS - 1), S(R), fill=255)
     return m
 
 
-def blank(color):
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(img).rounded_rectangle((0, 0, W - 1, H - 1), R, fill=color)
-    return img
-
-
-def text_center(draw, xy, text, fnt, fill):
-    draw.text(xy, text, font=fnt, fill=fill, anchor="mm")
+def finish(img):
+    img.putalpha(ImageChops.multiply(img.getchannel("A"), mask()))
+    return img.resize((W, H), Image.LANCZOS)
 
 
 def glyph(text, fnt, fill, flip=False):
-    """A glyph on its own tight transparent tile, so it can be turned upside down."""
     box = fnt.getbbox(text)
     tile = Image.new("RGBA", (box[2] - box[0] + 8, box[3] - box[1] + 8), (0, 0, 0, 0))
     ImageDraw.Draw(tile).text((4 - box[0], 4 - box[1]), text, font=fnt, fill=fill)
@@ -85,139 +94,427 @@ def paste_center(img, tile, cx, cy):
     img.alpha_composite(tile, (int(cx - tile.width / 2), int(cy - tile.height / 2)))
 
 
+def halftone(size, density, color, cell, angle=45.0, bg=None):
+    """Dots on a grid turned by angle; density(u, v) in 0..1 (u, v in 0..1 across the tile) sets each dot's size."""
+    w, h = size
+    img = Image.new("RGBA", size, bg or (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    a = math.radians(angle)
+    ca, sa = math.cos(a), math.sin(a)
+    reach = int(math.hypot(w, h) / cell) + 2
+    cx0, cy0 = w / 2, h / 2
+    for i in range(-reach, reach + 1):
+        for j in range(-reach, reach + 1):
+            gx, gy = i * cell, j * cell
+            x = cx0 + gx * ca - gy * sa
+            y = cy0 + gx * sa + gy * ca
+            if x < -cell or y < -cell or x > w + cell or y > h + cell:
+                continue
+            t = density(min(max(x / w, 0.0), 1.0), min(max(y / h, 0.0), 1.0))
+            if t <= 0.02:
+                continue
+            r = cell * 0.5 * math.sqrt(min(t, 1.0)) * 1.05
+            d.ellipse((x - r, y - r, x + r, y + r), fill=color)
+    return img
+
+
+# ---------------------------------------------------------------- faces
+
+def face_base():
+    img = canvas(FACE)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((S(0.5), S(0.5), S(W - 0.5), S(H - 0.5)), S(R), outline=FACE_EDGE, width=S(1.5))
+    return img
+
+
 def corners(img, rank, suit, color):
-    """The rank and suit in the top-left corner, and the same turned round in the bottom-right."""
-    corner = Image.new("RGBA", (48, 92), (0, 0, 0, 0))
+    cw, ch = 46, 88
+    corner = Image.new("RGBA", (S(cw), S(ch)), (0, 0, 0, 0))
     d = ImageDraw.Draw(corner)
-    text_center(d, (24, 24), rank, F_RANK if rank != "10" else font("bahnschrift.ttf", 36), color)
-    text_center(d, (24, 64), GLYPH[suit], F_SUIT_SMALL, color)
-    img.alpha_composite(corner, (6, 6))
-    img.alpha_composite(corner.rotate(180), (W - 6 - 48, H - 6 - 92))
-
-
-def logo_tile(size, round_r=10):
-    logo = Image.open(LOGO).convert("RGBA")
-    # The toaster sits in the middle of the square art; trim the halftone margin a little.
-    s = logo.width
-    logo = logo.crop((int(s * 0.12), int(s * 0.12), int(s * 0.88), int(s * 0.88)))
-    logo = logo.resize((size, size), Image.LANCZOS)
-    m = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(m).rounded_rectangle((0, 0, size - 1, size - 1), round_r, fill=255)
-    logo.putalpha(m)
-    return logo
+    f = bahn(40 if rank != "10" else 34, "Bold Condensed" if rank == "10" else "Bold")
+    d.text((S(cw / 2), S(22)), rank, font=f, fill=color, anchor="mm")
+    d.text((S(cw / 2), S(62)), GLYPH[suit], font=sym(36), fill=color, anchor="mm")
+    img.alpha_composite(corner, (S(6), S(6)))
+    img.alpha_composite(corner.rotate(180), (S(W - 6 - cw), S(H - 6 - ch)))
 
 
 def face(rank, suit):
-    color = RED if suit in "dh" else INK
-    img = blank(CREAM)
-    d = ImageDraw.Draw(img)
-    # Thin inner line, the house's orange.
-    d.rounded_rectangle((10, 10, W - 11, H - 11), R - 6, outline=(226, 128, 36, 110), width=2)
+    color = ORANGE if suit in "dh" else INK
+    img = face_base()
     corners(img, rank, suit, color)
-
+    d = ImageDraw.Draw(img)
     n = RANKS.index(rank) + 2
+
     if n <= 10:
-        x0, x1 = 66, W - 66
-        y0, y1 = 52, H - 52
+        x0, x1 = S(66), S(W - 66)
+        y0, y1 = S(50), S(H - 54)
+        f = sym(42)
         for gx, gy in PIPS[n]:
             cx = x0 + (x1 - x0) * gx / 2
             cy = y0 + (y1 - y0) * gy / 6
-            paste_center(img, glyph(GLYPH[suit], F_PIP, color, flip=gy > 3), cx, cy)
-    elif rank == "A":
-        big = glyph(GLYPH[suit], F_ACE, color)
-        paste_center(img, big, W / 2, H / 2)
-        if suit == "s":
-            # The ace of spades carries the house mark.
-            t = logo_tile(84, 42)
-            paste_center(img, t, W / 2, H / 2 + 4)
+            paste_center(img, glyph(GLYPH[suit], f, color, flip=gy > 3), cx, cy)
+        return finish(img)
+
+    # Court cards and aces: a framed panel of halftone in the suit's colour, the letter big over it.
+    fx0, fy0, fx1, fy1 = S(54), S(36), S(W - 54), S(H - 40)
+    pw, ph = fx1 - fx0, fy1 - fy0
+    tint = (color[0], color[1], color[2], 150)
+    if rank == "A":
+        dots = halftone((pw, ph), lambda u, v: 1.0 - 1.6 * math.hypot(u - 0.5, (v - 0.5) * 0.7), tint, S(9))
     else:
-        # Court cards: the toaster in a frame wearing the rank's headgear, edged in the suit's colour.
-        fx0, fy0, fx1, fy1 = 58, 40, W - 58, H - 40
-        d.rounded_rectangle((fx0 - 4, fy0 - 4, fx1 + 4, fy1 + 4), 12, fill=color)
-        aw, ah = fx1 - fx0, fy1 - fy0
-        half = Image.new("RGBA", (aw, ah // 2), DEEP)
-        t = logo_tile(int(aw * 0.74), 8)
-        half.alpha_composite(t, ((aw - t.width) // 2, half.height - t.height - 6))
-        headgear(half, rank, aw // 2, half.height - t.height + 6, color)
-        # Mirrored top and bottom like a real court card.
-        art = Image.new("RGBA", (aw, ah), DEEP)
-        art.alpha_composite(half, (0, 0))
-        art.alpha_composite(half.rotate(180), (0, ah - half.height))
-        ImageDraw.Draw(art).line((4, ah // 2, aw - 4, ah // 2), fill=color, width=2)
-        img.alpha_composite(art, (fx0, fy0))
-    return img
+        # Dense at the top-left, thinning toward the bottom-right, and the same turned round.
+        dots = halftone((pw, ph), lambda u, v: abs(1.0 - (u * 0.6 + v * 1.2)) * 1.1, tint, S(8))
+    img.alpha_composite(dots, (fx0, fy0))
+    d.rectangle((fx0, fy0, fx1, fy1), outline=INK, width=S(2.5))
 
-
-def headgear(img, rank, cx, top, color):
-    """A crown for the king, a tiara for the queen, a flat cap for the jack, sat on the toaster."""
-    d = ImageDraw.Draw(img)
-    gold = GOLD
-    if rank == "K":
-        w, h = 46, 26
-        pts = [(cx - w / 2, top), (cx - w / 2, top - h), (cx - w / 4, top - h / 2), (cx, top - h - 6),
-               (cx + w / 4, top - h / 2), (cx + w / 2, top - h), (cx + w / 2, top)]
-        d.polygon(pts, fill=gold, outline=(120, 70, 10, 255))
-        for x in (cx - w / 2, cx, cx + w / 2):
-            y = top - h - (6 if x == cx else 0)
-            d.ellipse((x - 4, y - 4, x + 4, y + 4), fill=color)
-    elif rank == "Q":
-        w = 40
-        d.arc((cx - w / 2, top - 18, cx + w / 2, top + 14), 180, 360, fill=gold, width=5)
-        for i, x in enumerate((cx - 12, cx, cx + 12)):
-            r = 5 if i == 1 else 3
-            d.ellipse((x - r, top - 16 - r - (4 if i == 1 else 0), x + r, top - 16 + r - (4 if i == 1 else 0)), fill=color)
+    if rank == "A":
+        big = glyph(GLYPH[suit], sym(110), color)
+        paste_center(img, big, (fx0 + fx1) / 2, (fy0 + fy1) / 2)
     else:
-        w = 52
-        d.chord((cx - w / 2, top - 20, cx + w / 2, top + 16), 180, 360, fill=color)
-        d.rectangle((cx - w / 2 - 6, top - 3, cx + 10, top + 1), fill=color)
-        d.ellipse((cx - 3, top - 22, cx + 3, top - 16), fill=gold)
+        # The letter straight on the dots, with a face-coloured outline to lift it off them.
+        f = bahn(96, "Bold")
+        box = f.getbbox(rank, stroke_width=S(4))
+        letter = Image.new("RGBA", (box[2] - box[0] + 8, box[3] - box[1] + 8), (0, 0, 0, 0))
+        ImageDraw.Draw(letter).text((4 - box[0], 4 - box[1]), rank, font=f, fill=INK, stroke_width=S(4), stroke_fill=FACE)
+        cx, cy = (fx0 + fx1) / 2, (fy0 + fy1) / 2
+        paste_center(img, letter, cx, cy - S(2))
+        paste_center(img, glyph(GLYPH[suit], sym(28), color), cx, cy - letter.height / 2 - S(16))
+        paste_center(img, glyph(GLYPH[suit], sym(28), color, flip=True), cx, cy + letter.height / 2 + S(12))
+    return finish(img)
 
 
-def back():
-    img = blank(DEEP)
+# ---------------------------------------------------------------- backs
+
+def toaster_cutout(width):
+    t = Image.open(os.path.join(BRAND, "toastersrink2-toaster.png")).convert("RGBA")
+    t = t.crop(t.getbbox())
+    h = int(t.height * width / t.width)
+    return t.resize((width, h), Image.LANCZOS)
+
+
+def toaster_solid(width):
+    """The toaster without its soft black glow: only the opaque pixels."""
+    t = toaster_cutout(width)
+    a = t.getchannel("A").point(lambda v: 255 if v > 200 else 0)
+    t.putalpha(a)
+    return t
+
+
+def toaster_as_dots(width, color, cell, bg_lum=False):
+    """The toaster redrawn as halftone dots: bigger dots where it is brighter."""
+    t = toaster_solid(width)
+    lum = t.convert("L")
+    alpha = t.getchannel("A")
+    w, h = t.size
+
+    def dens(u, v):
+        x, y = min(int(u * (w - 1)), w - 1), min(int(v * (h - 1)), h - 1)
+        if alpha.getpixel((x, y)) == 0:
+            return 0.0
+        l = lum.getpixel((x, y)) / 255.0
+        # Contrast pushed so the dark front panel nearly empties and the steel and toast fill in.
+        return 0.04 + 1.1 * l ** 1.6
+
+    return halftone((w, h), dens, color, cell, angle=45)
+
+
+def back_frame(img, color, inset=8, width=2):
+    ImageDraw.Draw(img).rounded_rectangle((S(inset), S(inset), S(W - inset), S(H - inset)), S(R - 4), outline=color, width=S(width))
+
+
+def wordmark(img, text, color, y, flip=False, bg=None):
+    f = bahn(15, "Bold SemiCondensed")
+    g = glyph(text, f, color, flip=flip)
+    if bg:
+        d = ImageDraw.Draw(img)
+        d.rectangle((S(W / 2) - g.width / 2 - S(6), S(y) - g.height / 2 - S(3), S(W / 2) + g.width / 2 + S(6), S(y) + g.height / 2 + S(3)), fill=bg)
+    paste_center(img, g, S(W / 2), S(y))
+
+
+def back_logo():
+    """The logo as it is: the orange halftone background and the toaster with its glow."""
+    bg = Image.open(os.path.join(BRAND, "toastersrink2-bg.png")).convert("RGBA")
+    side = max(W, H) * SS
+    bg = bg.resize((side, side), Image.LANCZOS).crop((int((side - W * SS) / 2), 0, int((side + W * SS) / 2), H * SS))
+    img = canvas()
+    img.alpha_composite(bg)
+    t = toaster_cutout(S(150))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, (255, 236, 210, 230), 8, 2)
+    wordmark(img, "TOASTER'S RINK", (40, 22, 10, 255), 28)
+    wordmark(img, "TOASTER'S RINK", (40, 22, 10, 255), H - 28, flip=True)
+    return finish(img)
+
+
+def back_dots():
+    """Black, an orange halftone sweep, and the toaster itself drawn in dots."""
+    img = canvas((18, 16, 15, 255))
+    sweep = halftone((W * SS, H * SS), lambda u, v: max(0.0, 1.0 - abs((u + v) - 1.0) * 1.6) * 0.55, (224, 102, 26, 120), S(7))
+    img.alpha_composite(sweep)
+    t = toaster_as_dots(S(156), (240, 150, 60, 255), S(3.4))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, ORANGE, 8, 2)
+    wordmark(img, "TOASTER'S RINK", ORANGE, 28, bg=(18, 16, 15, 255))
+    wordmark(img, "TOASTER'S RINK", ORANGE, H - 28, flip=True, bg=(18, 16, 15, 255))
+    return finish(img)
+
+
+def back_concrete():
+    """Concrete grey, a heavy orange band of halftone across it, the toaster on the band."""
+    img = canvas(CONCRETE)
+    grain = halftone((W * SS, H * SS), lambda u, v: 0.18, (0, 0, 0, 40), S(3.5), angle=20)
+    img.alpha_composite(grain)
+    band = halftone((W * SS, H * SS), lambda u, v: max(0.0, 1.0 - abs(v - 0.5) * 3.2), (224, 102, 26, 255), S(6))
+    img.alpha_composite(band)
+    t = toaster_solid(S(124))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, INK, 8, 2.5)
+    f = bahn(14, "Bold Condensed")
+    ImageDraw.Draw(img).text((S(16), S(H - 20)), "TOASTER'S RINK", font=f, fill=INK, anchor="ls")
+    return finish(img)
+
+
+def back_mono():
+    """Face-white with the toaster in black dots, and an orange stripe: the faces' own palette."""
+    img = canvas(FACE)
+    t = toaster_as_dots(S(156), INK, S(3.4))
+    paste_center(img, t, S(W / 2), S(H / 2))
     d = ImageDraw.Draw(img)
-    # A diagonal lattice of small orange diamonds.
-    step = 16
-    for y in range(-step, H + step, step):
-        for x in range(-step, W + step, step):
-            ox = x + (step / 2 if (y // step) % 2 else 0)
-            d.polygon([(ox, y - 4), (ox + 4, y), (ox, y + 4), (ox - 4, y)], fill=(226, 128, 36, 70))
-    img.putalpha(card_mask())
+    d.rectangle((0, S(22), S(W), S(34)), fill=ORANGE)
+    d.rectangle((0, S(H - 34), S(W), S(H - 22)), fill=ORANGE)
+    back_frame(img, INK, 8, 2)
+    wordmark(img, "TOASTER'S RINK", INK, 50)
+    wordmark(img, "TOASTER'S RINK", INK, H - 50, flip=True)
+    return finish(img)
+
+
+def logo_bg():
+    bg = Image.open(os.path.join(BRAND, "toastersrink2-bg.png")).convert("RGBA")
+    side = max(W, H) * SS
+    return bg.resize((side, side), Image.LANCZOS).crop((int((side - W * SS) / 2), 0, int((side + W * SS) / 2), H * SS))
+
+
+def vignette(img, color, strength=0.85, reach=0.55):
+    """Darkens toward the edges: an oval falloff in the given colour."""
+    w, h = img.size
+    m = Image.new("L", (w, h), 0)
+    px = m.load()
+    for y in range(0, h):
+        for x in range(0, w):
+            dx = (x / w - 0.5) / 0.5
+            dy = (y / h - 0.5) / 0.5
+            r = math.sqrt(dx * dx * 0.9 + dy * dy * 0.75)
+            t = max(0.0, min(1.0, (r - (1.0 - reach)) / reach))
+            px[x, y] = int(255 * strength * t ** 1.6)
+    layer = Image.new("RGBA", (w, h), color)
+    layer.putalpha(m)
+    img.alpha_composite(layer)
+
+
+def back_logo_vignette():
+    """1 with a burnt-orange vignette, so the middle glows and the edges hold the card together."""
+    img = canvas()
+    img.alpha_composite(logo_bg())
+    vignette(img, (70, 28, 6, 255), 0.9, 0.6)
+    t = toaster_cutout(S(150))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, (255, 214, 160, 220), 8, 2)
+    wordmark(img, "TOASTER'S RINK", (255, 226, 190, 255), 28)
+    wordmark(img, "TOASTER'S RINK", (255, 226, 190, 255), H - 28, flip=True)
+    return finish(img)
+
+
+def back_logo_dots():
+    """1's orange background with the toaster drawn in dark dots on it."""
+    img = canvas()
+    img.alpha_composite(logo_bg())
+    vignette(img, (70, 28, 6, 255), 0.75, 0.55)
+    t = toaster_as_dots(S(156), (40, 18, 6, 255), S(3.4))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, (40, 18, 6, 230), 8, 2)
+    wordmark(img, "TOASTER'S RINK", (40, 18, 6, 255), 28)
+    wordmark(img, "TOASTER'S RINK", (40, 18, 6, 255), H - 28, flip=True)
+    return finish(img)
+
+
+def colour_dots(width, cell):
+    """The toaster in dots that keep its own colours: steel grey, golden toast."""
+    t = toaster_solid(width)
+    w, h = t.size
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(out)
+    a = math.radians(45)
+    ca, sa = math.cos(a), math.sin(a)
+    reach = int(math.hypot(w, h) / cell) + 2
+    for i in range(-reach, reach + 1):
+        for j in range(-reach, reach + 1):
+            x = w / 2 + i * cell * ca - j * cell * sa
+            y = h / 2 + i * cell * sa + j * cell * ca
+            if x < 0 or y < 0 or x >= w or y >= h:
+                continue
+            p = t.getpixel((int(x), int(y)))
+            if p[3] == 0:
+                continue
+            l = (0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]) / 255.0
+            r = cell * 0.5 * math.sqrt(0.12 + 0.95 * l ** 1.3) * 1.05
+            # Lift the colour a little so dark steel still shows on black.
+            c = tuple(min(255, int(v * 0.8 + 50)) for v in p[:3]) + (255,)
+            d.ellipse((x - r, y - r, x + r, y + r), fill=c)
+    return out
+
+
+def back_dots_colour():
+    """2, but the dots keep the toaster's real colours over the orange sweep."""
+    img = canvas((18, 16, 15, 255))
+    sweep = halftone((W * SS, H * SS), lambda u, v: max(0.0, 1.0 - abs((u + v) - 1.0) * 1.6) * 0.6, (224, 102, 26, 150), S(7))
+    img.alpha_composite(sweep)
+    paste_center(img, colour_dots(S(156), S(3.4)), S(W / 2), S(H / 2))
+    back_frame(img, ORANGE, 8, 2)
+    wordmark(img, "TOASTER'S RINK", ORANGE, 28, bg=(18, 16, 15, 255))
+    wordmark(img, "TOASTER'S RINK", ORANGE, H - 28, flip=True, bg=(18, 16, 15, 255))
+    return finish(img)
+
+
+def back_dots_glow():
+    """2 with 1's warmth: an orange halftone that glows out from behind the dotted toaster."""
+    img = canvas((18, 16, 15, 255))
+    glow = halftone((W * SS, H * SS), lambda u, v: max(0.0, 1.0 - math.hypot(u - 0.5, (v - 0.5) * 0.75) * 2.1), (232, 120, 30, 255), S(6))
+    img.alpha_composite(glow)
+    t = toaster_as_dots(S(156), (255, 232, 200, 255), S(3.4))
+    shadow = Image.new("RGBA", t.size, (18, 16, 15, 0))
+    shadow.putalpha(toaster_solid(S(156)).getchannel("A").filter(ImageFilter.GaussianBlur(S(6))).point(lambda v: int(v * 0.85)))
+    paste_center(img, shadow, S(W / 2), S(H / 2))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, ORANGE, 8, 2)
+    wordmark(img, "TOASTER'S RINK", ORANGE, 28, bg=(18, 16, 15, 255))
+    wordmark(img, "TOASTER'S RINK", ORANGE, H - 28, flip=True, bg=(18, 16, 15, 255))
+    return finish(img)
+
+
+def back_split():
+    """Half and half: the logo's orange on top, black below, the toaster across the seam."""
+    img = canvas((18, 16, 15, 255))
+    top = logo_bg().crop((0, 0, W * SS, H * SS // 2))
+    img.alpha_composite(top, (0, 0))
+    fade = halftone((W * SS, S(60)), lambda u, v: 1.0 - v, (224, 102, 26, 255), S(5))
+    img.alpha_composite(fade, (0, H * SS // 2))
+    t = toaster_cutout(S(150))
+    paste_center(img, t, S(W / 2), S(H / 2))
+    back_frame(img, (255, 214, 160, 220), 8, 2)
+    wordmark(img, "TOASTER'S RINK", (40, 18, 6, 255), 28)
+    wordmark(img, "TOASTER'S RINK", ORANGE, H - 28, flip=True)
+    return finish(img)
+
+
+def europa_icon(size, color=(255, 255, 255, 255)):
+    """The user's Europa mark (branding/Europa.svg), drawn at size x size in one colour."""
+    import io
+    import resvg_py
+    svg = open(os.path.join(BRAND, "Europa.svg"), encoding="utf-8").read().replace('fill="black"', 'fill="#ffffff"')
+    png = resvg_py.svg_to_bytes(svg_string=svg, width=size, height=size)
+    icon = Image.open(io.BytesIO(bytes(png))).convert("RGBA")
+    if color[:3] != (255, 255, 255):
+        tint = Image.new("RGBA", icon.size, color)
+        tint.putalpha(icon.getchannel("A"))
+        icon = tint
+    return icon
+
+
+def europa_bg():
+    """branding/europa_bg.png turned on its side to fill the card's tall shape."""
+    bg = Image.open(os.path.join(BRAND, "europa_bg.png")).convert("RGBA").rotate(90, expand=True)
+    w, h = W * SS, H * SS
+    scale = max(w / bg.width, h / bg.height)
+    bg = bg.resize((int(bg.width * scale) + 1, int(bg.height * scale) + 1), Image.LANCZOS)
+    x0 = (bg.width - w) // 2
+    y0 = (bg.height - h) // 2
+    return bg.crop((x0, y0, x0 + w, y0 + h))
+
+
+def glow(icon, radius, color):
+    """A soft halo the shape of the icon, on a tile big enough that the blur isn't cut off (same centre)."""
+    pad = int(radius * 3)
+    a = Image.new("L", (icon.width + 2 * pad, icon.height + 2 * pad), 0)
+    a.paste(icon.getchannel("A"), (pad, pad))
+    g = Image.new("RGBA", a.size, color)
+    g.putalpha(a.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: min(255, int(v * color[3] / 255 * 1.6))))
+    return g
+
+
+def back_europa():
+    """The grey halftone background on its side, the Europa mark in white in the middle."""
+    img = canvas()
+    img.alpha_composite(europa_bg())
+    icon = europa_icon(S(104))
+    paste_center(img, glow(icon, S(8), (255, 255, 255, 120)), S(W / 2), S(H / 2))
+    paste_center(img, icon, S(W / 2), S(H / 2))
+    back_frame(img, (255, 255, 255, 140), 8, 1.5)
+    return finish(img)
+
+
+def back_europa_orange():
+    """The same with the house orange: a thin orange frame and an orange glow behind the white mark."""
+    img = canvas()
+    img.alpha_composite(europa_bg())
+    vignette(img, (0, 0, 0, 255), 0.7, 0.5)
+    icon = europa_icon(S(110))
+    paste_center(img, glow(icon, S(12), (224, 102, 26, 200)), S(W / 2), S(H / 2))
+    paste_center(img, icon, S(W / 2), S(H / 2))
+    back_frame(img, ORANGE, 8, 2)
+    wordmark(img, "TOASTER'S RINK", (255, 255, 255, 230), 28)
+    wordmark(img, "TOASTER'S RINK", (255, 255, 255, 230), H - 28, flip=True)
+    return finish(img)
+
+
+def back_europa_twin():
+    """The mark twice, mirrored like a court card, with a band across the middle."""
+    img = canvas()
+    img.alpha_composite(europa_bg())
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((8, 8, W - 9, H - 9), R - 4, outline=GOLD, width=3)
-    d.rounded_rectangle((15, 15, W - 16, H - 16), R - 8, outline=(232, 170, 70, 120), width=1)
-    t = logo_tile(126, 63)
-    ring = Image.new("RGBA", (138, 138), (0, 0, 0, 0))
-    ImageDraw.Draw(ring).ellipse((0, 0, 137, 137), fill=GOLD)
-    paste_center(img, ring, W / 2, H / 2)
-    paste_center(img, t, W / 2, H / 2)
-    d = ImageDraw.Draw(img)
-    for y in (38, H - 38):
-        d.rectangle((22, y - 13, W - 23, y + 13), fill=DEEP)
-    text_center(d, (W / 2, 38), "TOASTER'S RINK", F_BRAND, GOLD)
-    flipped = glyph("TOASTER'S RINK", F_BRAND, GOLD, flip=True)
-    paste_center(img, flipped, W / 2, H - 38)
-    return img
+    d.rectangle((0, S(H / 2 - 1.5), S(W), S(H / 2 + 1.5)), fill=(255, 255, 255, 170))
+    icon = europa_icon(S(78))
+    paste_center(img, icon, S(W / 2), S(H * 0.28))
+    paste_center(img, icon.rotate(180), S(W / 2), S(H * 0.72))
+    back_frame(img, (255, 255, 255, 170), 8, 1.5)
+    back_frame(img, (255, 255, 255, 70), 13, 1)
+    return finish(img)
+
+
+BACKS = {
+    "europa": back_europa,
+    "europa_orange": back_europa_orange,
+    "europa_twin": back_europa_twin,
+    "logo_vignette": back_logo_vignette,
+    "logo_dots": back_logo_dots,
+    "toaster_dots": back_dots,
+    "dots_colour": back_dots_colour,
+    "dots_glow": back_dots_glow,
+    "split": back_split,
+}
 
 
 def main():
+    back_name = sys.argv[1] if len(sys.argv) > 1 else BACK
     atlas = Image.new("RGBA", (W * COLS, H * ROWS), (0, 0, 0, 0))
     for row, suit in enumerate(SUITS):
         for col, rank in enumerate(RANKS):
             atlas.alpha_composite(face(rank, suit), (col * W, row * H))
-    atlas.alpha_composite(back(), (0, 4 * H))
-    out = os.path.join(HERE, "cards.png")
-    atlas.save(out, optimize=True)
+    atlas.alpha_composite(BACKS[back_name](), (0, 4 * H))
+    atlas.save(os.path.join(HERE, "cards.png"), optimize=True)
 
-    # A preview on felt: a few cards and the back, for checking the look.
-    pick = [("A", "s"), ("K", "h"), ("Q", "c"), ("J", "d"), ("10", "h"), ("7", "c"), ("3", "d")]
-    prev = Image.new("RGBA", (W * 4 + 50, H * 2 + 30), (14, 70, 40, 255))
-    cards = [face(r, s) for r, s in pick] + [back()]
-    for i, c in enumerate(cards):
-        prev.alpha_composite(c, (10 + (i % 4) * (W + 10), 10 + (i // 4) * (H + 10)))
+    # Preview: a row of faces, then every back option, on felt.
+    faces = [("A", "s"), ("K", "h"), ("Q", "c"), ("J", "d"), ("10", "s"), ("7", "d")]
+    pad = 12
+    names = sys.argv[2].split(",") if len(sys.argv) > 2 else list(BACKS)
+    rows = 1 + (len(names) + 5) // 6
+    prev = Image.new("RGBA", (pad + 6 * (W + pad), pad + rows * (H + pad)), (14, 70, 40, 255))
+    for i, (r, s) in enumerate(faces):
+        prev.alpha_composite(face(r, s), (pad + i * (W + pad), pad))
+    for i, name in enumerate(names):
+        prev.alpha_composite(BACKS[name](), (pad + (i % 6) * (W + pad), pad + (1 + i // 6) * (H + pad)))
     prev.save(os.path.join(HERE, "cards_preview.png"))
-    print(out)
+    print("backs left to right:", ", ".join(BACKS))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

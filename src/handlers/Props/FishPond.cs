@@ -9,7 +9,8 @@ namespace ToastersRinkCompanion.handlers;
 ///
 /// A map marks each rectangle with three empties on the water: Toy_Fish_Pond_&lt;n&gt;_A at one corner,
 /// _C at the next corner along one edge, and _B at the corner opposite A. Any number of rectangles may
-/// make up one irregular pond (or several ponds); they should lie over open water.
+/// make up one irregular pond (or several ponds); they should lie over open water. The fishing room
+/// numbers its rectangles from 0, ponds in the main hall (the practice rink's) from 40.
 ///
 /// The first fishing hall (rooms/fishing_hall.py) has no Toy_Fish_Pond marks. For it the rectangle
 /// comes from its three Toy_Fish_Spot marks, whose room coordinates are fixed (spot 0 at the dock's
@@ -82,6 +83,9 @@ public class FishPond
 
     public readonly List<Area> Areas = new();
 
+    /// <summary>Toy_Fish_Pond numbers from here up belong to ponds in the main hall (the rink's); below, to the fishing room.</summary>
+    private const int HallPondsFrom = 40;
+
     /// <summary>The water in a freshly loaded hall, or null when it has none.</summary>
     public static FishPond Find(GameObject hall)
     {
@@ -90,6 +94,7 @@ public class FishPond
         foreach (var t in hall.GetComponentsInChildren<Transform>(true)) marks[t.name] = t;
 
         var pond = new FishPond();
+        bool roomMarks = false;
         for (int n = 0; n < 64; n++)
         {
             if (!marks.TryGetValue($"Toy_Fish_Pond_{n}_A", out var a)
@@ -97,8 +102,11 @@ public class FishPond
                 || !marks.TryGetValue($"Toy_Fish_Pond_{n}_C", out var c))
                 continue;
             pond.Areas.Add(FromCorners(a.position, b.position, c.position));
+            if (n < HallPondsFrom) roomMarks = true;
         }
-        if (pond.Areas.Count == 0)
+        // The fishing room marks its water with numbers below 40 (ponds in the hall itself, like the rink's,
+        // start at 40); a fishing room without any is the first hall.
+        if (!roomMarks)
         {
             var legacy = Legacy(marks);
             if (legacy != null) pond.Areas.Add(legacy);
