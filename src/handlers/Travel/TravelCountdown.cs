@@ -5,32 +5,34 @@ namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
 /// The portal countdown: "Sending you to X in 3...", the screen effect building over five seconds, a
-/// flash, then the join. Stepping out of the portal cancels it (TravelZones calls Cancel). A preview runs
-/// the same thing with no join at the end.
+/// fade to black, then the join. Progress climbs while the player stands in the portal and drains at the
+/// same rate when they step out, so half a countdown undoes over half the time; stepping back in carries
+/// on from wherever it got to. Once it reaches the end it is committed: the screen goes black, the join
+/// starts, and it stays black until the game has left this server.
+/// A preview (/portalfx) runs it with no join: up part way, back down, then all the way.
 /// </summary>
 public static class TravelCountdown
 {
     public const float Seconds = 5f;
-    private const float FlashSeconds = 0.35f;
-    // After the flash the screen stays lit until the game drops us from this server, so it never dims
-    // before the join; if the join doesn't happen, it gives up after the timeout.
+    private const float BlackSeconds = 0.6f;
     private const float HoldMinSeconds = 0.5f;
     private const float HoldTimeoutSeconds = 10f;
     private const float FadeOutSeconds = 0.6f;
     private const float PreviewHoldSeconds = 0.8f;
-    private const float CancelFadeSeconds = 0.4f;
 
     /// <summary>The hub portals' default cyan, for countdowns with no portal colour.</summary>
     public static readonly Color DefaultColor = PortalDecor.TypeColor("");
+
+    /// <summary>Where the preview heads, in turn: up part way, back down, then all the way.</summary>
+    private static readonly float[] PreviewTargets = { 0.55f, 0.2f, 1f };
 
     private enum Stage
     {
         Off,
         Counting,
-        Flashing,
+        ToBlack,
         Holding,
         FadingOut,
-        Cancelling,
     }
 
     private static Stage _stage = Stage.Off;
@@ -38,20 +40,37 @@ public static class TravelCountdown
     private static Label _title;
     private static Label _hint;
     private static TravelEffects _effects;
+    private static Color _color;
     private static ServerDirectory.Server _destination;
     private static string _destinationName;
     private static bool _preview;
+    private static int _previewStep;
+    private static bool _inside;
     private static float _elapsed;
     private static float _progress;
     private static object _source;
 
-    public static bool IsRunning => _stage == Stage.Counting || _stage == Stage.Flashing || _stage == Stage.Holding;
+    /// <summary>Counting up, or committed to the join (not draining or finished).</summary>
+    public static bool IsRunning => (_stage == Stage.Counting && _inside) || _stage == Stage.ToBlack || _stage == Stage.Holding;
 
-    /// <summary>Whether this source (a portal zone) started the countdown that is running now.</summary>
+    /// <summary>Whether this source (a portal zone) is the one the player is counting down in now.</summary>
     public static bool IsRunningFor(object source) => IsRunning && ReferenceEquals(_source, source);
 
     public static void Begin(ServerDirectory.Server destination, object source, Color color)
     {
+        if (_stage == Stage.ToBlack || _stage == Stage.Holding) return;
+
+        // Still draining from a moment ago: carry on from there, toward this portal's server.
+        if (_stage == Stage.Counting && !_preview && _root != null && ColorsMatch(color, _color))
+        {
+            _destination = destination;
+            _destinationName = destination.server_name;
+            _source = source;
+            _inside = true;
+            ShowText();
+            return;
+        }
+
         Start(destination, destination.server_name, false, color, source);
     }
 
@@ -60,14 +79,13 @@ public static class TravelCountdown
         Start(null, "Example Server", true, DefaultColor, null);
     }
 
+    /// <summary>The player stepped out: the countdown drains back down instead of stopping dead.</summary>
     public static void Cancel()
     {
-        if (_stage != Stage.Counting) return;
-        _stage = Stage.Cancelling;
-        _elapsed = 0f;
+        if (_stage != Stage.Counting || _preview) return;
+        _inside = false;
         _source = null;
-        if (_title != null) _title.text = "";
-        if (_hint != null) _hint.text = "";
+        ShowText();
     }
 
     private static void Start(ServerDirectory.Server destination, string name, bool preview, Color color, object source)
@@ -79,7 +97,10 @@ public static class TravelCountdown
         _destination = destination;
         _destinationName = name;
         _preview = preview;
+        _previewStep = 0;
         _source = source;
+        _color = color;
+        _inside = true;
         _elapsed = 0f;
         _progress = 0f;
         _stage = Stage.Counting;
@@ -112,10 +133,7 @@ public static class TravelCountdown
         _title.style.unityTextOutlineColor = _effects.Shade;
         text.Add(_title);
 
-        _hint = new Label(preview ? "Preview. Nothing will happen at the end." : "Step out to cancel")
-        {
-            pickingMode = PickingMode.Ignore,
-        };
+        _hint = new Label { pickingMode = PickingMode.Ignore };
         _hint.style.fontSize = 16;
         _hint.style.marginTop = 6;
         _hint.style.color = Color.Lerp(color, Color.white, 0.75f);
@@ -123,7 +141,7 @@ public static class TravelCountdown
         text.Add(_hint);
 
         TravelRunner.Ensure();
-        UpdateTitle();
+        ShowText();
     }
 
     /// <summary>Called every frame by TravelRunner.</summary>
@@ -135,22 +153,36 @@ public static class TravelCountdown
         switch (_stage)
         {
             case Stage.Counting:
-                _progress = Mathf.Clamp01(_elapsed / Seconds);
-                UpdateTitle();
-                _effects?.Draw(_progress, 0f, deltaTime);
-                if (_elapsed >= Seconds)
+                float target = _preview ? PreviewTargets[_previewStep] : _inside ? 1f : 0f;
+                _progress = Mathf.MoveTowards(_progress, target, deltaTime / Seconds);
+                if (_preview && _progress == target && _previewStep < PreviewTargets.Length - 1)
                 {
-                    _stage = Stage.Flashing;
+                    _previewStep++;
+                    _inside = PreviewTargets[_previewStep] > _progress;
+                }
+                ShowText();
+                _effects?.Draw(_progress, 0f, deltaTime);
+
+                if (_progress >= 1f)
+                {
+                    _stage = Stage.ToBlack;
                     _elapsed = 0f;
+                    _source = null;
+                }
+                else if (_progress <= 0f && !_inside)
+                {
+                    Clear();
                 }
                 break;
 
-            case Stage.Flashing:
-                _effects?.Draw(1f, _elapsed / FlashSeconds, deltaTime);
-                if (_elapsed >= FlashSeconds)
+            case Stage.ToBlack:
+                _effects?.Draw(1f, _elapsed / BlackSeconds, deltaTime);
+                if (_elapsed >= BlackSeconds)
                 {
                     _stage = Stage.Holding;
                     _elapsed = 0f;
+                    if (_title != null) _title.text = "";
+                    if (_hint != null) _hint.text = "";
                     if (!_preview && _destination != null) ServerDirectory.Connect(_destination);
                 }
                 break;
@@ -165,30 +197,35 @@ public static class TravelCountdown
                 {
                     _stage = Stage.FadingOut;
                     _elapsed = 0f;
-                    if (_title != null) _title.text = "";
-                    if (_hint != null) _hint.text = "";
                 }
                 break;
 
             case Stage.FadingOut:
-                _effects?.Draw(1f - _elapsed / FadeOutSeconds, 1f - _elapsed / FadeOutSeconds, deltaTime);
+                float fade = 1f - _elapsed / FadeOutSeconds;
+                _effects?.Draw(0f, fade, deltaTime);
                 if (_elapsed >= FadeOutSeconds) Clear();
-                break;
-
-            case Stage.Cancelling:
-                _progress = Mathf.Max(0f, _progress - deltaTime / CancelFadeSeconds);
-                _effects?.Draw(_progress, 0f, deltaTime);
-                if (_progress <= 0f) Clear();
                 break;
         }
     }
 
-    private static void UpdateTitle()
+    private static void ShowText()
     {
-        if (_title == null) return;
-        int left = Mathf.Max(1, Mathf.CeilToInt(Seconds - _elapsed));
-        _title.text = $"Sending you to {_destinationName} in {left}...";
+        if (_title == null || _stage != Stage.Counting) return;
+        if (_inside)
+        {
+            int left = Mathf.Max(1, Mathf.CeilToInt((1f - _progress) * Seconds - 0.001f));
+            _title.text = $"Sending you to {_destinationName} in {left}...";
+            _hint.text = _preview ? "Preview. Nothing will happen at the end." : "Step out to cancel";
+        }
+        else
+        {
+            _title.text = "";
+            _hint.text = "";
+        }
     }
+
+    private static bool ColorsMatch(Color a, Color b) =>
+        Mathf.Approximately(a.r, b.r) && Mathf.Approximately(a.g, b.g) && Mathf.Approximately(a.b, b.b);
 
     public static void Clear()
     {
@@ -199,6 +236,7 @@ public static class TravelCountdown
         _effects = null;
         _destination = null;
         _source = null;
+        _inside = false;
         _stage = Stage.Off;
     }
 
