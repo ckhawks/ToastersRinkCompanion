@@ -22,9 +22,13 @@ public static class TravelSound
     private static float _lastLevel;
     private static float _lastCenter = LowHz;
 
+    /// <summary>Off while a sound is being chosen: the filtered-noise rush sounded like static.</summary>
+    public static bool Enabled = false;
+
     /// <summary>progress: 0..1 through the countdown.</summary>
     public static void Set(float progress)
     {
+        if (!Enabled) return;
         Ensure();
         float p = Mathf.Clamp01(progress);
         if (p <= 0f)
