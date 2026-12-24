@@ -25,7 +25,8 @@ public static class SpawnPuckKeybind
             return !ModifierPanelUI.ShouldBlockPauseAction()
                    && !MatchEndPanel.ShouldBlockPauseAction()
                    && !guns.GunMenu.ShouldBlockPauseAction()
-                   && !HubCasino.ShouldBlockPauseAction();
+                   && !HubCasino.ShouldBlockPauseAction()
+                   && !TravelPrompt.ShouldBlockPauseAction();
         }
     }
 

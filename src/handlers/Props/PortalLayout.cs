@@ -33,8 +33,10 @@ public static class PortalLayout
         public string Name;
         /// <summary>Short code shown on the portal's sign (TR-CHI1); filled in by Sort when not given.</summary>
         public string Code;
+        /// <summary>PuckStats server id the portal sends you to; empty for a portal that goes nowhere.</summary>
+        public string ServerId = "";
 
-        /// <summary>"region|city|type|name" or "region|city|type|name|code"</summary>
+        /// <summary>"region|city|type|name", optionally followed by "|code" and "|serverId"</summary>
         public static Entry Parse(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return null;
@@ -47,10 +49,11 @@ public static class PortalLayout
                 Type = parts[2].Trim(),
                 Name = parts[3].Trim(),
                 Code = parts.Length > 4 ? parts[4].Trim() : "",
+                ServerId = parts.Length > 5 ? parts[5].Trim() : "",
             };
         }
 
-        public string Encode() => $"{Region}|{City}|{Type}|{Name}|{Code}";
+        public string Encode() => $"{Region}|{City}|{Type}|{Name}|{Code}|{ServerId}";
     }
 
     public class Bay

@@ -108,6 +108,21 @@ public sealed class PrefabSpawner
         }
     }
 
+    /// <summary>
+    /// One more copy that the caller owns and destroys, for another feature using the same prop (the
+    /// bundle can only be loaded once). Null if the prefab won't load.
+    /// </summary>
+    public GameObject SpawnExtra(Vector3 position, Quaternion rotation)
+    {
+        if (_prefab == null) LoadPrefab();
+        if (_prefab == null) return null;
+        var go = Object.Instantiate(_prefab);
+        ApplyUrpShader(go);
+        go.transform.position = position;
+        go.transform.rotation = rotation;
+        return go;
+    }
+
     public void Clear()
     {
         foreach (var go in _spawned)

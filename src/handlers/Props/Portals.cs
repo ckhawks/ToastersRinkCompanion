@@ -15,6 +15,9 @@ public static class Portals
 
     public static void ClearPortals() => _spawner.Clear();
 
+    /// <summary>A teleporter for something else (the warmup portal to the hub); the caller destroys it.</summary>
+    public static GameObject SpawnLoose(Vector3 position, Quaternion rotation) => _spawner.SpawnExtra(position, rotation);
+
     public static void RegisterHandlers()
     {
         JsonMessageRouter.RegisterTypedHandler<EnabledPayload>("portals",

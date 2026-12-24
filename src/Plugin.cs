@@ -197,6 +197,7 @@ public class Plugin : IPuckPlugin
             Teardown("ChatFormatting", ChatFormatting.Teardown);
             Teardown("UIPopup", UIPopup.Teardown);
             Teardown("ServerMigration", ServerMigration.Teardown);
+            Teardown("HubTravel", handlers.HubTravel.Teardown);
             Teardown("WatchPucksOf", extras.WatchPucksOf.Teardown);
             Teardown("ClientChat", ClientChat.Teardown);
 

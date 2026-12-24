@@ -189,6 +189,7 @@ public static class MessagingHandler
             HubToys.RegisterHandlers();
             HubCasino.RegisterHandlers();
             HubFishing.RegisterHandlers();
+            HubTravel.RegisterHandlers();
 
             // Prop toggles
             Cones.RegisterHandlers();

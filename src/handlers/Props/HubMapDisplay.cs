@@ -165,6 +165,7 @@ public static class HubMapDisplay
         HubSeats.Attach(_instance);
         FixMaterials(_instance);
         PortalDecor.Apply(_instance, portalBays);
+        HubTravel.AddHubPortals(portalBays);
         HoloToaster.Attach(_instance);
         HideLevel(keepHangar, ownLighting);
         if (!ownLighting) SetLighting();
@@ -542,6 +543,7 @@ public static class HubMapDisplay
         HubCasino.Detach();
         HubFishing.Detach();
         HubPrompts.Clear();
+        HubTravel.ClearHubPortals();
         HubVolumetrics.Disable();
         MapLighting.Detach();
         if (_instance != null) UnityEngine.Object.Destroy(_instance);
