@@ -101,7 +101,10 @@ public static class HubMinimap
             var box = new Rect();
             foreach (var renderer in renderers)
             {
-                if (!parts.Contains(renderer.gameObject.name) || IsEmpty(renderer.bounds)) continue;
+                // A part ending in * is a prefix (the garden's meshes come in numbered bands).
+                string n = renderer.gameObject.name;
+                bool match = parts.Any(p => p.EndsWith("*") ? n.StartsWith(p.Substring(0, p.Length - 1), StringComparison.Ordinal) : p == n);
+                if (!match || IsEmpty(renderer.bounds)) continue;
                 var r = XZ(renderer.bounds);
                 box = any ? Union(box, r) : r;
                 any = true;
@@ -142,7 +145,7 @@ public static class HubMinimap
         }
 
         Named("PORTAL HUB", new Color(0.76f, 0.86f, 0.80f), "Room_Portal_Atrium", "Room_Portal_Vestibule");
-        Named("FISHING HALL", new Color(0.70f, 0.84f, 0.86f), "Room_Fishing_Shell");
+        Named("FISHING GARDEN", new Color(0.70f, 0.84f, 0.86f), "Room_Fishing_Ground_*");
         Named("CASINO", new Color(0.88f, 0.72f, 0.70f), "Room_Casino_Shell");
         // Before the concourse: the concourse's box (its west gallery) reaches back alongside the promenade.
         Named("PROMENADE", new Color(0.82f, 0.80f, 0.76f), "Room_Promenade");
