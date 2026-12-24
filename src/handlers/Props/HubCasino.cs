@@ -278,8 +278,15 @@ public static class HubCasino
         if (_amountFor != v.id + v.phase + v.turn)
         {
             _amountFor = v.id + v.phase + v.turn;
-            _amount = poker ? v.minRaiseTo : Math.Max(v.toCall, v.minBet);
+            // Each hand's bet starts at the table minimum (keeping the last hand's chips surprised players).
+            _amount = poker ? v.minRaiseTo : v.minBet;
         }
+
+        // A table with no cards out is between hands: the next cards dealt animate in again.
+        bool anyCards = (v.dealer?.Length ?? 0) + (v.board?.Length ?? 0) > 0
+            || (v.seats ?? Array.Empty<SeatView>()).Any(x => x != null && ((x.cards?.Length ?? 0) > 0 || (x.hands?.Length ?? 0) > 0));
+        if (!anyCards) _seenCards.RemoveWhere(k => k.StartsWith(v.id + "|", StringComparison.Ordinal));
+        _dealOrder = 0;
 
         _root = new VisualElement { name = "TRC_Casino", pickingMode = PickingMode.Ignore };
         _root.style.position = Position.Absolute;
@@ -306,23 +313,27 @@ public static class HubCasino
         mat.style.borderBottomRightRadius = 18;
         _root.Add(mat);
 
+        // One row for the table: its name, the dealer's cards (or the board), your T$ and the way out. Kept
+        // short so the real table stays in view above the mat.
         var head = Row();
         head.style.justifyContent = Justify.SpaceBetween;
+        head.style.alignItems = Align.FlexStart;
         head.Add(TableTitle(v));
-        head.Add(StatusPill(v));
+        head.Add(poker ? Board(v) : DealerHand(v));
         head.Add(TablePill(v));
         mat.Add(head);
 
-        mat.Add(poker ? Board(v) : DealerHand(v));
+        if (_rulesOpen) mat.Add(Rules(v));
         mat.Add(SeatRow(v, poker));
 
-        string line = _notice ?? v.message;
-        var msg = Text(string.IsNullOrEmpty(line) ? " " : line, 15, _notice != null ? TurnColor : Color.white);
+        string line = _hover ?? _notice ?? v.message;
+        var msg = Text(string.IsNullOrEmpty(line) ? " " : line, 15, _hover != null ? new Color(1f, 1f, 1f, 0.8f) : _notice != null ? TurnColor : Color.white);
         msg.style.unityTextAlign = TextAnchor.MiddleCenter;
         msg.style.unityFontStyleAndWeight = FontStyle.Bold;
         msg.style.marginTop = 4;
         msg.style.height = 22;
         msg.pickingMode = PickingMode.Ignore;
+        _msgLabel = msg;
         mat.Add(msg);
 
         mat.Add(poker ? PokerKeys(v) : BlackjackKeys(v));
@@ -429,11 +440,10 @@ public static class HubCasino
     /// <summary>Blackjack: the dealer's cards near the top, overlapped like a real deal, with the total.</summary>
     private static VisualElement DealerHand(TableView v)
     {
-        var box = Block();
+        var box = new VisualElement();
         box.style.flexDirection = FlexDirection.Row;
         box.style.justifyContent = Justify.Center;
         box.style.alignItems = Align.Center;
-        box.style.marginTop = 6;
         box.style.minHeight = 104;
         box.pickingMode = PickingMode.Ignore;
         var cards = v.dealer ?? Array.Empty<string>();
@@ -442,6 +452,7 @@ public static class HubCasino
             var c = Card(cards[i], 72f, 1f);
             // Overlapped like a real deal, so the overlap shadow shows.
             if (i > 0) c.style.marginLeft = -72f * 0.45f;
+            DealIn(c, $"{v.id}|D|{i}|{cards[i]}");
             box.Add(c);
         }
         var tag = Pill();
@@ -456,11 +467,10 @@ public static class HubCasino
     /// <summary>Poker: the five board cards (empty slots until dealt) and the pot.</summary>
     private static VisualElement Board(TableView v)
     {
-        var box = Block();
+        var box = new VisualElement();
         box.style.flexDirection = FlexDirection.Row;
         box.style.justifyContent = Justify.Center;
         box.style.alignItems = Align.Center;
-        box.style.marginTop = 6;
         box.style.minHeight = 104;
         box.pickingMode = PickingMode.Ignore;
         var cards = v.board ?? Array.Empty<string>();
@@ -469,13 +479,14 @@ public static class HubCasino
             if (i < cards.Length)
             {
                 var c = Card(cards[i], 72f, 1f);
+                DealIn(c, $"{v.id}|B|{i}|{cards[i]}");
                 box.Add(c);
             }
             else
             {
                 var slot = new VisualElement();
-                slot.style.width = 70;
-                slot.style.height = 98;
+                slot.style.width = 72;
+                slot.style.height = 101;
                 slot.style.marginRight = 6;
                 Round(slot, 6);
                 UIHelpers.SetBorder(slot, 2, new Color(1f, 1f, 1f, 0.18f));
@@ -518,20 +529,10 @@ public static class HubCasino
         }
         else
         {
-            // Seat 0 is the players' far right; placeholders keep your seat in the middle.
-            int side = Math.Max(me, n - 1 - me);
-            for (int off = -side; off <= side; off++)
-            {
-                int seat = me - off;
-                if (seat < 0 || seat >= n)
-                {
-                    var gap = new VisualElement { pickingMode = PickingMode.Ignore };
-                    gap.style.width = slot;
-                    row.Add(gap);
-                    continue;
-                }
-                row.Add(SeatCell(v, seat, off == 0, slot, poker));
-            }
+            // The stools in the order you see them sitting at the table: seat 0 on the left, the last on the
+            // right (in game the far-right stool came out on the left when the order was mirrored).
+            for (int seat = 0; seat < n; seat++)
+                row.Add(SeatCell(v, seat, seat == me, slot, poker));
         }
         return row;
     }
@@ -556,19 +557,20 @@ public static class HubCasino
         hands.style.alignItems = Align.FlexEnd;
         if (poker)
         {
-            hands.Add(Fan(s.cards, 104f, 0.55f));
+            hands.Add(Fan($"{v.id}|S{v.you}|0", s.cards, 104f, 0.55f));
             hands.Add(TotalBadge($"{s.stack:N0}", v.turn == v.you, small: true));
         }
         else if (s.hands != null && s.hands.Length > 0)
         {
-            foreach (var h in s.hands)
+            for (int hi = 0; hi < s.hands.Length; hi++)
             {
+                var h = s.hands[hi];
                 var one = new VisualElement { pickingMode = PickingMode.Ignore };
                 one.style.flexDirection = FlexDirection.Row;
                 one.style.alignItems = Align.FlexEnd;
                 one.style.marginLeft = 6;
                 one.style.marginRight = 6;
-                one.Add(Fan(h.cards, s.hands.Length > 1 ? 86f : 104f, 0.5f));
+                one.Add(Fan($"{v.id}|S{v.you}|{hi}", h.cards, s.hands.Length > 1 ? 86f : 104f, 0.5f));
                 one.Add(TotalBadge(h.total, h.active));
                 hands.Add(one);
             }
@@ -600,8 +602,8 @@ public static class HubCasino
             col.Add(open);
             return col;
         }
-        if (poker) col.Add(Fan(s.cards, 56f, 0.55f));
-        else foreach (var h in s.hands ?? Array.Empty<HandView>()) col.Add(Fan(h.cards, 58f, 0.5f));
+        if (poker) col.Add(Fan($"{v.id}|S{index}|0", s.cards, 56f, 0.55f));
+        else for (int hi = 0; hi < (s.hands?.Length ?? 0); hi++) col.Add(Fan($"{v.id}|S{index}|{hi}", s.hands[hi].cards, 58f, 0.5f));
         var tag = Pill();
         tag.style.marginTop = 4;
         tag.style.height = 24;
@@ -623,7 +625,7 @@ public static class HubCasino
     }
 
     /// <summary>Cards fanned left to right, each overlapping the last by (1 - step) of a card.</summary>
-    private static VisualElement Fan(string[] cards, float width, float step)
+    private static VisualElement Fan(string id, string[] cards, float width, float step)
     {
         var fan = new VisualElement { pickingMode = PickingMode.Ignore };
         fan.style.flexDirection = FlexDirection.Row;
@@ -632,6 +634,7 @@ public static class HubCasino
         {
             var c = Card(cards[i], width, 1f);
             if (i > 0) c.style.marginLeft = -width * (1f - step);
+            DealIn(c, $"{id}|{i}|{cards[i]}");
             fan.Add(c);
         }
         return fan;
@@ -667,6 +670,17 @@ public static class HubCasino
         row.style.justifyContent = Justify.Center;
         row.style.alignItems = Align.Center;
         row.pickingMode = PickingMode.Ignore;
+        row.Add(StatusPill(_mine));
+        return row;
+    }
+
+    private static VisualElement KeyRowUnused()
+    {
+        var row = Block();
+        row.style.flexDirection = FlexDirection.Row;
+        row.style.justifyContent = Justify.Center;
+        row.style.alignItems = Align.Center;
+        row.pickingMode = PickingMode.Ignore;
         return row;
     }
 
@@ -674,16 +688,36 @@ public static class HubCasino
     /// A clickable pill with its key in a keycap: "[H] Hit". The keycap and the words are both centred on the
     /// pill's middle line; main is gold, for the action you most likely want.
     /// </summary>
+    private static string _hover;
+    private static bool _rulesOpen;
+
+    /// <summary>What each action does, shown under the seats while the pointer is on its pill.</summary>
+    private static readonly Dictionary<string, string> Help = new()
+    {
+        ["Hit"] = "Hit: take another card. Go over 21 and you lose the hand.",
+        ["Stand"] = "Stand: keep what you have. The dealer then plays.",
+        ["Double"] = "Double: double your bet, take exactly one more card, then stand.",
+        ["Split"] = "Split: two cards of the same value become two hands, each with its own bet.",
+        ["Bet"] = "Bet: put this many T$ on the next hand. Cards come once everyone seated has bet.",
+        ["Fold"] = "Fold: give up this hand and what you have put in.",
+        ["Check"] = "Check: bet nothing and pass to the next player.",
+        ["Call"] = "Call: match the current bet to stay in.",
+        ["Raise"] = "Raise: put in more than the current bet; others must match it or fold.",
+        ["All in"] = "All in: put in every chip you have here.",
+        ["Leave"] = "Leave: stand up and leave the table.",
+        ["Rules"] = "Rules: how this game works.",
+    };
+
     private static VisualElement KeyPill(string key, string label, Action click, bool enabled, bool main)
     {
         var p = new VisualElement();
         p.style.flexDirection = FlexDirection.Row;
         p.style.alignItems = Align.Center;
-        p.style.height = 36;
-        p.style.paddingLeft = 6;
-        p.style.paddingRight = 16;
-        p.style.marginLeft = 5;
-        p.style.marginRight = 5;
+        p.style.height = 38;
+        p.style.paddingLeft = 7;
+        p.style.paddingRight = 20;
+        p.style.marginLeft = 6;
+        p.style.marginRight = 6;
         Round(p, 18);
         Color bg = main ? Gold : new Color(0.07f, 0.07f, 0.07f, 0.85f);
         Color hover = main ? new Color(1f, 0.86f, 0.5f) : new Color(0.2f, 0.2f, 0.2f, 0.92f);
@@ -711,23 +745,81 @@ public static class HubCasino
 
         var l = Text(label, 15, main ? MainText : Color.white);
         l.style.unityFontStyleAndWeight = FontStyle.Bold;
-        l.style.unityTextAlign = TextAnchor.MiddleLeft;
-        l.style.marginLeft = 9;
+        l.style.unityTextAlign = TextAnchor.MiddleCenter;
+        l.style.height = 38;
+        l.style.marginLeft = 10;
+        l.style.marginTop = 0;
+        l.style.marginBottom = 0;
+        l.style.paddingTop = 0;
+        l.style.paddingBottom = 0;
         l.pickingMode = PickingMode.Ignore;
         p.Add(l);
 
-        if (enabled)
+        string helpKey = Help.Keys.FirstOrDefault(k => label.StartsWith(k, StringComparison.Ordinal));
+        p.RegisterCallback<MouseEnterEvent>(_ =>
         {
-            p.RegisterCallback<MouseEnterEvent>(_ => p.style.backgroundColor = hover);
-            p.RegisterCallback<MouseLeaveEvent>(_ => p.style.backgroundColor = bg);
-            p.RegisterCallback<ClickEvent>(_ => click());
-        }
-        else
+            if (enabled) p.style.backgroundColor = hover;
+            if (helpKey != null) SetHover(Help[helpKey]);
+        });
+        p.RegisterCallback<MouseLeaveEvent>(_ =>
         {
-            p.style.opacity = 0.35f;
-        }
+            p.style.backgroundColor = bg;
+            if (helpKey != null) SetHover(null);
+        });
+        if (enabled) p.RegisterCallback<ClickEvent>(_ => click());
+        else p.style.opacity = 0.35f;
         return p;
     }
+
+    /// <summary>Shows a pill's help in the message line without rebuilding the whole mat.</summary>
+    private static void SetHover(string text)
+    {
+        _hover = text;
+        if (_msgLabel == null || _mine == null) return;
+        string line = _hover ?? _notice ?? _mine.message;
+        _msgLabel.text = string.IsNullOrEmpty(line) ? " " : line;
+        _msgLabel.style.color = _hover != null ? new Color(1f, 1f, 1f, 0.8f) : _notice != null ? TurnColor : Color.white;
+    }
+
+    private static Label _msgLabel;
+
+    /// <summary>The rules block, opened with the Rules pill or "?".</summary>
+    private static VisualElement Rules(TableView v)
+    {
+        var box = Block();
+        box.style.marginTop = 6;
+        box.style.paddingLeft = 16;
+        box.style.paddingRight = 16;
+        box.style.paddingTop = 8;
+        box.style.paddingBottom = 8;
+        box.style.backgroundColor = new Color(0f, 0f, 0f, 0.45f);
+        Round(box, 10);
+        string[] lines = v.kind == "poker"
+            ? new[]
+            {
+                "Texas hold'em. You get two cards only you can see; five shared cards come face up in the middle (3, then 1, then 1).",
+                "Your hand is the best five of your two and the five shared. Best to worst: straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, pair, high card.",
+                "Between each round of cards everyone bets: fold, check (if nobody has bet), call to match, or raise. Last one in, or the best hand at the end, takes the pot.",
+                $"Sitting down buys in up to {v.maxBuyIn:N0} T$; standing up cashes your chips out. The house takes a small cut of pots that see the shared cards.",
+            }
+            : new[]
+            {
+                "Blackjack: get closer to 21 than the dealer without going over. Number cards count their number, J Q K count 10, an ace counts 1 or 11.",
+                "Bet first. You and the dealer get two cards; one of the dealer's stays face down.",
+                "On your turn: Hit for another card, Stand to stop, Double to double your bet for exactly one more card, Split a pair into two hands.",
+                "Then the dealer draws until 17 or more. Beat the dealer and you win your bet; ace plus a 10-card as your first two (blackjack) pays 3 to 2; a tie gives your bet back.",
+            };
+        foreach (var line in lines)
+        {
+            var l = Text(line, 13, new Color(1f, 1f, 1f, 0.88f));
+            l.style.whiteSpace = WhiteSpace.Normal;
+            l.style.marginBottom = 3;
+            box.Add(l);
+        }
+        return box;
+    }
+
+    private static VisualElement RulesPill() => KeyPill("?", _rulesOpen ? "Hide rules" : "Rules", () => { _rulesOpen = !_rulesOpen; Rebuild(); }, true, false);
 
     private static VisualElement BlackjackKeys(TableView v)
     {
@@ -739,6 +831,7 @@ public static class HubCasino
             row.Add(KeyPill("S", "Stand", () => Send("stand"), true, false));
             row.Add(KeyPill("D", "Double", () => Send("double"), acts.Contains("double"), false));
             row.Add(KeyPill("P", "Split", () => Send("split"), acts.Contains("split"), false));
+            row.Add(RulesPill());
             return row;
         }
         if (acts.Contains("bet"))
@@ -748,6 +841,7 @@ public static class HubCasino
             if (acts.Contains("clear")) row.Add(KeyPill("X", "Take back", () => Send("clear"), true, false));
             if (acts.Contains("deal")) row.Add(KeyPill("Enter", "Deal now", () => Send("deal"), true, false));
         }
+        row.Add(RulesPill());
         return row;
     }
 
@@ -771,9 +865,11 @@ public static class HubCasino
                 row.Add(KeyPill("R", $"Raise to {_amount:N0}", () => Send("raise", _amount), true, false));
             }
             if (acts.Contains("allin")) row.Add(KeyPill("A", $"All in {v.maxRaiseTo:N0}", () => Send("allin"), true, false));
+            row.Add(RulesPill());
             return row;
         }
         if (acts.Contains("rebuy")) row.Add(KeyPill("T", $"Top up to {v.maxBuyIn:N0}", () => Send("rebuy"), true, false));
+        row.Add(RulesPill());
         return row;
     }
 
@@ -784,6 +880,12 @@ public static class HubCasino
         if (v == null) return;
         var acts = new HashSet<string>(v.actions ?? Array.Empty<string>());
         bool Pressed(Key k) => kb[k] != null && kb[k].wasPressedThisFrame;
+        if (Pressed(Key.Slash))
+        {
+            _rulesOpen = !_rulesOpen;
+            Rebuild();
+            return;
+        }
         if (v.kind == "poker")
         {
             if (Pressed(Key.F) && acts.Contains("fold")) Send("fold");
@@ -829,13 +931,13 @@ public static class HubCasino
                 Color c;
                 if (y < railTop - 3f)
                 {
-                    // Wood: dark walnut with long horizontal grain.
-                    float grain = Mathf.PerlinNoise(x * 0.012f, y * 0.35f);
-                    c = Color.Lerp(new Color(0.16f, 0.09f, 0.05f), new Color(0.27f, 0.16f, 0.08f), grain * 0.8f + n * 0.12f);
-                    // Rounded top of the rail: lighter just under the trim.
-                    float lip = Mathf.Clamp01(1f - (railTop - 3f - y) / 10f);
-                    c = Color.Lerp(c, new Color(0.38f, 0.24f, 0.13f), lip * 0.5f);
-                    c.a = 0.97f;
+                    // The padded black leather arm rest the stools face, as on the real table: a soft roll
+                    // with a sheen along its top.
+                    float across = Mathf.Clamp01((railTop - 3f - y) / Mathf.Max(1f, railTop - 3f));
+                    float roll = Mathf.Sin(across * Mathf.PI);
+                    float sheen = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(across - 0.25f) / 0.18f), 2f);
+                    float v = 0.05f + 0.06f * roll + 0.16f * sheen + n * 0.015f;
+                    c = new Color(v, v, v * 1.05f, 0.97f);
                 }
                 else if (y < railTop)
                 {
@@ -946,6 +1048,32 @@ public static class HubCasino
         GlyphFont.ApplyStarFont(s);
         card.Add(s);
         return card;
+    }
+
+    private static readonly HashSet<string> _seenCards = new();
+    private static int _dealOrder;
+    /// <summary>Time between cards as a fresh deal lands, so it reads as dealt, not dumped.</summary>
+    private const int DealStaggerMs = 260;
+
+    /// <summary>
+    /// A card shown for the first time slides down into place and grows from a sliver, as if flipped onto the
+    /// felt; several new at once go one after another. A card already shown just sits there.
+    /// </summary>
+    private static void DealIn(VisualElement card, string key)
+    {
+        if (!_seenCards.Add(key)) return;
+        int delay = _dealOrder++ * DealStaggerMs;
+        card.style.opacity = 0f;
+        card.schedule.Execute(() =>
+        {
+            card.experimental.animation.Start(0f, 1f, 280, (e, t) =>
+            {
+                float ease = 1f - (1f - t) * (1f - t);
+                e.style.opacity = Mathf.Clamp01(t * 2f);
+                e.style.translate = new Translate(0f, (1f - ease) * -70f, 0f);
+                e.style.scale = new Scale(new Vector3(Mathf.Lerp(0.15f, 1f, ease), 1f, 1f));
+            });
+        }).StartingIn(delay);
     }
 
     private static Texture2D _edgeShadow;
@@ -1152,6 +1280,7 @@ public static class HubCasino
             {
                 HubCasino.Tick();
                 CasinoDealers.Tick();
+                HubCasinoCards.Tick();
             }
             catch (Exception e)
             {

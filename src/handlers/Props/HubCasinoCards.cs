@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 
@@ -34,8 +35,25 @@ public static class HubCasinoCards
         public Transform Root;
         public readonly Dictionary<int, Spot> Seats = new();
         public Spot Middle;
+        /// <summary>Where dealt cards come from: the shoe (blackjack) or the dealer's spot (poker).</summary>
+        public Vector3 Shoe;
         public readonly List<GameObject> Cards = new();
+        /// <summary>Cards already laid this hand, by seat/hand/index/code: only new ones fly in.</summary>
+        public readonly HashSet<string> Seen = new();
     }
+
+    private class Flight
+    {
+        public Transform Card;
+        public Vector3 From;
+        public Vector3 To;
+        public float Start;
+    }
+
+    private const float FlightTime = 0.32f;
+    private const float FlightStagger = 0.26f;
+    private static readonly List<Flight> _flights = new();
+    private static int _flightOrder;
 
     private static readonly Dictionary<string, Table> _tables = new();
     private static Material _face;
@@ -66,6 +84,7 @@ public static class HubCasinoCards
                 Vector3 inward = Flat(centre - stack.position).normalized;
                 table.Seats[m] = new Spot { Pos = stack.position + inward * 0.2f + Vector3.up * Lift, Up = inward };
             }
+            table.Shoe = marks.TryGetValue($"Cas_Shoe_{n}", out var shoe) ? shoe.position + Vector3.up * 0.08f : table.Middle.Pos + Vector3.up * 0.1f;
             _tables[$"bj{n}"] = table;
         }
 
@@ -81,14 +100,36 @@ public static class HubCasinoCards
                 Vector3 inward = Flat(centre - stack.position).normalized;
                 table.Seats[m] = new Spot { Pos = stack.position + inward * 0.2f + Vector3.up * Lift, Up = inward };
             }
+            table.Shoe = pd != null ? new Vector3(pd.position.x, centre.y + 0.1f, pd.position.z) : centre + Vector3.up * 0.1f;
             _tables["poker0"] = table;
         }
 
         if (_tables.Count > 0) Plugin.Log($"Casino cards: {_tables.Count} tables.");
     }
 
+    /// <summary>Moves cards in flight: a low arc from the shoe, landing flat.</summary>
+    internal static void Tick()
+    {
+        if (_flights.Count == 0) return;
+        float now = Time.time;
+        for (int i = _flights.Count - 1; i >= 0; i--)
+        {
+            var f = _flights[i];
+            if (f.Card == null)
+            {
+                _flights.RemoveAt(i);
+                continue;
+            }
+            float t = Mathf.Clamp01((now - f.Start) / FlightTime);
+            float ease = 1f - (1f - t) * (1f - t);
+            f.Card.position = Vector3.Lerp(f.From, f.To, ease) + Vector3.up * (0.06f * Mathf.Sin(t * Mathf.PI));
+            if (t >= 1f) _flights.RemoveAt(i);
+        }
+    }
+
     public static void Detach()
     {
+        _flights.Clear();
         foreach (var t in _tables.Values)
             if (t.Root != null) UnityEngine.Object.Destroy(t.Root.gameObject);
         _tables.Clear();
@@ -106,15 +147,20 @@ public static class HubCasinoCards
         foreach (var c in table.Cards)
             if (c != null) UnityEngine.Object.Destroy(c);
         table.Cards.Clear();
+        _flights.RemoveAll(f => f.Card == null);
         EnsureAssets();
+        _flightOrder = 0;
+        bool anyCards = (v.dealer?.Length ?? 0) + (v.board?.Length ?? 0) > 0
+            || (v.seats ?? Array.Empty<HubCasino.SeatView>()).Any(x => x != null && ((x.cards?.Length ?? 0) > 0 || (x.hands?.Length ?? 0) > 0));
+        if (!anyCards) table.Seen.Clear();
 
         if (v.kind == "poker")
         {
-            Lay(table, table.Middle, v.board, 0f, 1.15f);
+            Lay(table, "B", table.Middle, v.board, 0f, 1.15f);
         }
         else
         {
-            Lay(table, table.Middle, v.dealer, 0f, 0.55f);
+            Lay(table, "D", table.Middle, v.dealer, 0f, 0.55f);
         }
 
         if (v.seats == null) return;
@@ -124,7 +170,7 @@ public static class HubCasinoCards
             if (s == null || !table.Seats.TryGetValue(i, out var spot)) continue;
             if (v.kind == "poker")
             {
-                Lay(table, spot, s.cards, 0f, 0.6f);
+                Lay(table, $"S{i}", spot, s.cards, 0f, 0.6f);
                 continue;
             }
             if (s.hands == null) continue;
@@ -132,13 +178,13 @@ public static class HubCasinoCards
             for (int h = 0; h < s.hands.Length; h++)
             {
                 float across = s.hands.Length > 1 ? (h - 0.5f) * 0.2f : 0f;
-                Lay(table, spot, s.hands[h].cards, across, 0.35f);
+                Lay(table, $"S{i}H{h}", spot, s.hands[h].cards, across, 0.35f);
             }
         }
     }
 
     /// <summary>Cards in a row across the spot (overlapping when overlap &lt; 1), shifted along it by across metres.</summary>
-    private static void Lay(Table table, Spot spot, string[] cards, float across, float overlap)
+    private static void Lay(Table table, string who, Spot spot, string[] cards, float across, float overlap)
     {
         if (cards == null || cards.Length == 0) return;
         Vector3 right = Vector3.Cross(Vector3.up, spot.Up).normalized;
@@ -147,7 +193,14 @@ public static class HubCasinoCards
         for (int i = 0; i < cards.Length; i++)
         {
             Vector3 pos = spot.Pos + right * (start + step * i) + Vector3.up * (0.0008f * i);
-            table.Cards.Add(MakeCard(table.Root, cards[i], pos, spot.Up));
+            var go = MakeCard(table.Root, cards[i], pos, spot.Up);
+            table.Cards.Add(go);
+            // A new card flies from the shoe to its place, one after another; a known one is just there.
+            if (table.Seen.Add($"{who}|{i}|{cards[i]}"))
+            {
+                go.transform.position = table.Shoe;
+                _flights.Add(new Flight { Card = go.transform, From = table.Shoe, To = pos, Start = Time.time + _flightOrder++ * FlightStagger });
+            }
         }
     }
 

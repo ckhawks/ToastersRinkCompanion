@@ -52,6 +52,7 @@ public static class HubSeats
 
     private static Dictionary<string, HubSeatLayout.Seat> _seats = new();
     private static readonly Dictionary<string, Interactable> _interactables = new();
+    private static readonly Dictionary<string, string> _labels = new();
     private static readonly Dictionary<ulong, string> _sitting = new();
     private static string _localSeat;
     private static SeatPoser _poser;
@@ -111,7 +112,9 @@ public static class HubSeats
             }
             // Added after the box is sized: Interactable works out its centre in Awake.
             var interactable = go.AddComponent<Interactable>();
-            interactable.SetLabel(SitLabel);
+            // The game's prompt says the same as the floating hint: "PLAY BLACKJACK" on a casino stool, "SIT" elsewhere.
+            _labels[seat.Id] = PromptVerb(seat.Root.name).ToUpperInvariant();
+            interactable.SetLabel(_labels[seat.Id]);
             string id = seat.Id;
             interactable.UseRequested += _ => OnUse(id);
             _interactables[id] = interactable;
@@ -167,7 +170,7 @@ public static class HubSeats
             Plugin.Log($"Hub seats: local now {(_localSeat ?? "standing")}, body at {(body != null ? body.transform.position.ToString() : "none")}.");
         }
         foreach (var kv in _interactables)
-            if (kv.Value != null) kv.Value.SetLabel(kv.Key == _localSeat ? StandLabel : SitLabel);
+            if (kv.Value != null) kv.Value.SetLabel(kv.Key == _localSeat ? StandLabel : _labels.TryGetValue(kv.Key, out var l) ? l : SitLabel);
     }
 
     /// <summary>Whether this client id is sitting, for the poser.</summary>
