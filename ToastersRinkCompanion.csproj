@@ -85,6 +85,12 @@
       <MemeAssets Include="meme\*.glb" />
     </ItemGroup>
     <Copy SourceFiles="@(MemeAssets)" DestinationFolder="$(PluginTargetDir)\..\meme" SkipUnchangedFiles="true" Condition="'$(PluginTargetDir)' != ''" />
+
+    <!-- The Toaster's Rink card deck, made by casino/make_cards.py. -->
+    <ItemGroup>
+      <CasinoAssets Include="casino\cards.png" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CasinoAssets)" DestinationFolder="$(PluginTargetDir)\..\casino" SkipUnchangedFiles="true" Condition="'$(PluginTargetDir)' != ''" />
   </Target>
 
 </Project>

@@ -122,6 +122,10 @@ public static class HubFishing
             _water.UseRequested += _ => OnUseWater();
         }
 
+        foreach (var t in hall.GetComponentsInChildren<Transform>(true))
+            if (t.name.StartsWith("Toy_Fish_Spot_", StringComparison.Ordinal))
+                HubPrompts.Add(t, Vector3.up * 1.6f, "fish");
+
         // The hall's koi: the mesh a caught fish is drawn with.
         var koi = hall.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(f => f.name.StartsWith("Sway_Koi", StringComparison.Ordinal));
         if (koi != null)

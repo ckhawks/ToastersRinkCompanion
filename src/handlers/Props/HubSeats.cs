@@ -115,6 +115,8 @@ public static class HubSeats
             string id = seat.Id;
             interactable.UseRequested += _ => OnUse(id);
             _interactables[id] = interactable;
+            HubPrompts.Add(seat.Root, Vector3.up * (seat.Root.name.StartsWith("Cas_Stool", StringComparison.Ordinal) ? 1.15f : 0.7f),
+                PromptVerb(seat.Root.name), marker: seat.Root.name.StartsWith("Cas_Stool", StringComparison.Ordinal));
         }
 
         if (_poser == null)
@@ -123,6 +125,13 @@ public static class HubSeats
             UnityEngine.Object.DontDestroyOnLoad(_poser.gameObject);
         }
         Plugin.Log($"Hub seats: {_interactables.Count} seats.");
+    }
+
+    private static string PromptVerb(string name)
+    {
+        if (name.StartsWith("Cas_Stool_BJ", StringComparison.Ordinal)) return "play blackjack";
+        if (name.StartsWith("Cas_Stool_P", StringComparison.Ordinal)) return "play poker";
+        return "sit";
     }
 
     /// <summary>The hall went: no seats, nobody sitting, poses put back.</summary>
