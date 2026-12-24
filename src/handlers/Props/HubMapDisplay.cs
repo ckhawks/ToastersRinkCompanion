@@ -176,6 +176,7 @@ public static class HubMapDisplay
         MapMotion.Attach(_instance);
         HubToys.Attach(_instance);
         HubCasino.Attach(_instance);
+        HubFishing.Attach(_instance);
         CursorRelock.Attach(_instance);
         MemePlacement.Set(FindChild("FEAT_meme"), FindChild("FEAT_meme_facing"));
         MemeDisplay.ApplyPlacement();
@@ -539,6 +540,7 @@ public static class HubMapDisplay
         HubMinimap.Detach();
         HubSeats.Detach();
         HubCasino.Detach();
+        HubFishing.Detach();
         HubVolumetrics.Disable();
         MapLighting.Detach();
         if (_instance != null) UnityEngine.Object.Destroy(_instance);
