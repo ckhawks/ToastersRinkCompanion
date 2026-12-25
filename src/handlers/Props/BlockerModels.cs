@@ -76,7 +76,9 @@ public class BlockerModel
             yield return BlockerPart.Box(BlockerFrame.Body, side, 0.56f, 0f, 0.58f, 0.75f, 0.13f, Crust, BlockerTouch.Puck).Rounded(0.06f);
             yield return BlockerPart.Box(BlockerFrame.Body, side, 0.56f, 0f, 0.47f, 0.63f, 0.15f, Bread).Rounded(0.05f);
             yield return BlockerPart.Ball(BlockerFrame.Stand, side * 0.75f, 0.62f, 0.27f, 0.24f, Color.white).Shiny(0.8f);
-            yield return BlockerPart.Ball(BlockerFrame.Stand, side * 0.7f, 0.61f, 0.365f, 0.11f, Black).Shiny(0.8f);
+            BlockerPart pupil = BlockerPart.Ball(BlockerFrame.Stand, side * 0.75f, 0.62f, 0.27f, 0.12f, Black).Shiny(0.8f);
+            pupil.LooksFrom = 0.09f;
+            yield return pupil;
         }
 
         yield return BlockerPart.Box(BlockerFrame.Stand, 0f, 0.4f, 0.31f, 0.34f, 0.05f, 0.03f, Black).Rounded(0.012f);
@@ -318,6 +320,9 @@ public class BlockerPart
 
     /// <summary>For a part that moves or stretches within its frame.</summary>
     public Fitting Fit;
+
+    /// <summary>A pupil: drawn this far out from its centre, towards the puck. Only Companion moves it.</summary>
+    public float LooksFrom;
 
     public Color Color;
     public bool TeamColor;

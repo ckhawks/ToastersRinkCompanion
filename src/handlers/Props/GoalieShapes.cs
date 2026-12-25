@@ -52,11 +52,17 @@ public static class GoalieShapes
         // Headgear, jerseys and the stick arrive after the body, so it keeps looking for more to hide.
         private const float LookAgainSeconds = 0.25f;
 
+        private const float LookOverSeconds = 0.4f;
+        private const float MostTurned = 65f;
+
         private PlayerBody _body;
         private BlockerModel _model;
         private GameObject _root;
         private float _nextLook;
         private bool? _red;
+        private Puck _watched;
+        private Vector3 _lookingAt;
+        private float _settled;
         private readonly List<Piece> _pieces = new();
         private readonly HashSet<Renderer> _hidden = new();
 
@@ -113,9 +119,11 @@ public static class GoalieShapes
             }
 
             BlockerPose pose = _model.Read(_body.transform.position, _body.transform.rotation);
+            WatchPuck(pose.Position);
             foreach (Piece piece in _pieces)
             {
                 piece.Part.Place(pose, out Vector3 position, out Quaternion rotation, out Vector3 size);
+                if (piece.Part.LooksFrom > 0f) position += Gaze(position, pose.Facing * Vector3.forward) * piece.Part.LooksFrom;
                 piece.At.SetPositionAndRotation(position, rotation);
                 if (!piece.Sized) piece.At.localScale = size;
                 if (piece.Part.Brick) BlockerLook.LayBricks(piece.Material, Quaternion.Inverse(pose.Facing) * (position - pose.Position), pose.Position.y, size);
@@ -131,6 +139,39 @@ public static class GoalieShapes
 
             foreach (Renderer renderer in _hidden)
                 if (renderer != null && renderer.enabled) renderer.enabled = false;
+        }
+
+        /// <summary>Follows the nearest puck, sliding over to another one rather than snapping to it.</summary>
+        private void WatchPuck(Vector3 from)
+        {
+            Puck nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (Puck puck in PuckRegistry.GetPucks(_body.Player.IsReplay))
+            {
+                if (puck == null) continue;
+                float distance = (puck.transform.position - from).sqrMagnitude;
+                // Not back and forth between two that are as close.
+                if (puck == _watched) distance *= 0.7f;
+                if (distance >= best) continue;
+                best = distance;
+                nearest = puck;
+            }
+
+            if (nearest != _watched)
+            {
+                _watched = nearest;
+                _settled = 0f;
+            }
+
+            _settled = Mathf.Min(1f, _settled + Time.deltaTime / LookOverSeconds);
+            if (nearest != null) _lookingAt = Vector3.Lerp(_lookingAt, nearest.transform.position, _settled);
+        }
+
+        /// <summary>Which way an eye points: at the puck, as far round as it can turn.</summary>
+        private Vector3 Gaze(Vector3 eye, Vector3 ahead)
+        {
+            if (_watched == null) return ahead;
+            return Vector3.RotateTowards(ahead, (_lookingAt - eye).normalized, MostTurned * Mathf.Deg2Rad, 0f);
         }
 
         private void Hide(GameObject from)
