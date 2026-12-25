@@ -9,11 +9,15 @@ namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
 /// Client-side filtering of AI goalie bots from the scoreboard, player list, and player count.
-/// AI goalies are identified by their username prefix "TotBot".
+/// AI goalies are identified by their username prefix "TotBot". Body doubles (Suite's Body Double
+/// modifier) are filtered the same way, by their Steam id prefix, since they wear their owner's name.
 /// </summary>
 public static class AIGoalieFilter
 {
     private const string BotNamePrefix = "TotBot";
+    private const string DoubleSteamIdPrefix = "DOUBLE";
+
+    public static bool IsDouble(Player player) => player.SteamId.ToString().StartsWith(DoubleSteamIdPrefix);
 
     /// <summary>
     /// Debug: log when any Player is added to PlayerRegistry to see if replay copies arrive.
@@ -382,7 +386,7 @@ public static class AIGoalieFilter
             // Don't filter replay copies - they need to be visible during replays
             if (player.IsReplay) return false;
             string username = player.Username.ToString();
-            return username.StartsWith(BotNamePrefix);
+            return username.StartsWith(BotNamePrefix) || player.SteamId.ToString().StartsWith(DoubleSteamIdPrefix);
         }
         catch { return false; }
     }

@@ -106,6 +106,9 @@ public static class MessagingHandler
         Portals.ClearPortals();
         Ramps.ClearRamps();
         Warehouse.Clear();
+        Halfpipe.Clear();
+        DriftingNets.Clear();
+        StickEffects.Clear();
         Jail.ClearAllJails();
         Sign.DestroySign();
         MemeDisplay.Cleanup();
@@ -198,6 +201,9 @@ public static class MessagingHandler
             Cones.RegisterHandlers();
             Ramps.RegisterHandlers();
             Warehouse.RegisterHandlers();
+            Halfpipe.RegisterHandlers();
+            DriftingNets.RegisterHandlers();
+            StickEffects.RegisterHandlers();
             Pillars.RegisterHandlers();
             BigWalls.RegisterHandlers();
             CenterWall.RegisterHandlers();

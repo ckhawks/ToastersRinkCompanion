@@ -47,6 +47,8 @@ public static class ModifierRegistry
         handlers.StickModifiers.SetHighSticking(ActiveModifiers.Exists(m => m.key == "highsticking"));
         handlers.PuckBlockInput.SetModifierEnabled(ActiveModifiers.Exists(m => m.key == "puckbodyblock"));
         handlers.HandednessSwapInput.SetDisabledByServer(ActiveModifiers.Exists(m => m.key == "disablehandednessswap"));
+        handlers.MinimapFog.SetEnabled(ActiveModifiers.Exists(m => m.key == "fogofwar"));
+        handlers.DoubleFade.SetEnabled(ActiveModifiers.Exists(m => m.key is "bodydouble" or "mirrordouble" or "farmirror"));
     }
 
     public static void Clear()
@@ -62,6 +64,8 @@ public static class ModifierRegistry
         handlers.StickModifiers.SetHighSticking(false);
         handlers.PuckBlockInput.SetModifierEnabled(false);
         handlers.HandednessSwapInput.SetDisabledByServer(false);
+        handlers.MinimapFog.SetEnabled(false);
+        handlers.DoubleFade.SetEnabled(false);
     }
 }
 
