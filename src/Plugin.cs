@@ -165,6 +165,7 @@ public class Plugin : IPuckPlugin
             Teardown("PositionSelectButtons", PositionSelectButtons.Teardown);
             Teardown("ArenaPhaseLabel", ArenaPhaseLabel.Teardown);
             Teardown("FestivalHud", FestivalHud.Teardown);
+            Teardown("MinimapFog", MinimapFog.Teardown);
             Teardown("ArenaMinimap", ArenaMinimap.Teardown);
             Teardown("ServerNameAnimation", ServerNameAnimation.Teardown);
             Teardown("PuckScale", PuckScale.Teardown);

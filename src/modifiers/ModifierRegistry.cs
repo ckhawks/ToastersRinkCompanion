@@ -48,6 +48,8 @@ public static class ModifierRegistry
         handlers.PuckBlockInput.SetModifierEnabled(ActiveModifiers.Exists(m => m.key == "puckbodyblock"));
         handlers.HandednessSwapInput.SetDisabledByServer(ActiveModifiers.Exists(m => m.key == "disablehandednessswap"));
         handlers.GoalieShapes.OnModifiersChanged(ActiveModifiers);
+        handlers.MinimapFog.SetEnabled(ActiveModifiers.Exists(m => m.key == "fogofwar"));
+        handlers.DoubleFade.SetEnabled(ActiveModifiers.Exists(m => m.key is "bodydouble" or "mirrordouble" or "farmirror"));
     }
 
     public static void Clear()
@@ -64,6 +66,8 @@ public static class ModifierRegistry
         handlers.PuckBlockInput.SetModifierEnabled(false);
         handlers.HandednessSwapInput.SetDisabledByServer(false);
         handlers.GoalieShapes.OnModifiersChanged(ActiveModifiers);
+        handlers.MinimapFog.SetEnabled(false);
+        handlers.DoubleFade.SetEnabled(false);
     }
 }
 

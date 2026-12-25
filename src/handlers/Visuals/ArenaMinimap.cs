@@ -9,8 +9,9 @@ using UnityEngine.UIElements;
 namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
-/// On arena servers the minimap only shows your own team. Enemy players and their sticks are
-/// hidden, so the map doesn't give away where they are.
+/// Hides minimap markers. On arena servers the minimap only shows your own team: enemy players and
+/// their sticks are hidden, so the map doesn't give away where they are. With fog of war on, what you
+/// can't see goes too (<see cref="MinimapFog"/>).
 /// </summary>
 public static class ArenaMinimap
 {
@@ -20,7 +21,11 @@ public static class ArenaMinimap
     private static readonly FieldInfo StickRowsField = typeof(UIMinimap)
         .GetField("stickRows", BindingFlags.Instance | BindingFlags.NonPublic);
 
+    private static readonly FieldInfo PuckRowsField = typeof(UIMinimap)
+        .GetField("puckRows", BindingFlags.Instance | BindingFlags.NonPublic);
+
     private static readonly Dictionary<Type, (PropertyInfo key, PropertyInfo value)> _pairProperties = new();
+    private static readonly Dictionary<Type, PropertyInfo> _rowsProperties = new();
     private static PropertyInfo _rowRoot;
 
     [HarmonyPatch(typeof(UIMinimap), "Update")]
@@ -35,6 +40,8 @@ public static class ArenaMinimap
                 PlayerTeam localTeam = PlayerRegistry.LocalPlayer ? PlayerRegistry.LocalPlayer.Team : PlayerTeam.None;
                 bool hideEnemies = arena && (localTeam == PlayerTeam.Red || localTeam == PlayerTeam.Blue);
 
+                MinimapFog.Refresh(__instance);
+
                 foreach (var (key, value) in Rows(PlayerRowsField?.GetValue(__instance)))
                 {
                     var body = key as PlayerBody;
@@ -42,7 +49,8 @@ public static class ArenaMinimap
                     if (body == null || root == null) continue;
 
                     bool enemy = body.Player && body.Player.Team != localTeam;
-                    root.style.display = hideEnemies && enemy ? DisplayStyle.None : DisplayStyle.Flex;
+                    bool unseen = !IsLocal(body.Player) && MinimapFog.Hides(body.transform.position);
+                    root.style.display = (hideEnemies && enemy) || unseen ? DisplayStyle.None : DisplayStyle.Flex;
                 }
 
                 foreach (var (key, value) in Rows(StickRowsField?.GetValue(__instance)))
@@ -51,11 +59,20 @@ public static class ArenaMinimap
                     // here only lasts until the next one and needs no undoing.
                     var stick = key as Stick;
                     var element = value as VisualElement;
-                    if (!hideEnemies || stick == null || element?.parent == null) continue;
+                    if (stick == null || element?.parent == null) continue;
 
-                    if (stick.Player && stick.Player.Team != localTeam)
-                        element.parent.style.display = DisplayStyle.None;
+                    bool enemy = stick.Player && stick.Player.Team != localTeam;
+                    bool unseen = !IsLocal(stick.Player) && MinimapFog.Hides(stick.BladeHandlePosition);
+                    if ((hideEnemies && enemy) || unseen) element.parent.style.display = DisplayStyle.None;
                 }
+
+                foreach (var (key, value) in Rows(PuckRowsField?.GetValue(__instance)))
+                {
+                    var puck = key as Puck;
+                    if (puck != null && value is VisualElement marker) MinimapFog.ApplyToPuck(__instance, puck, marker);
+                }
+
+                MinimapFog.Forget();
             }
             catch (Exception e)
             {
@@ -64,9 +81,11 @@ public static class ArenaMinimap
         }
     }
 
+    private static bool IsLocal(Player player) => player && player == PlayerRegistry.LocalPlayer;
+
     /// <summary>
-    /// Plugin disable: vanilla never sets a player row's display, so drop the inline
-    /// value we wrote and any enemy we hid comes back. Stick markers need nothing (see
+    /// Plugin disable: vanilla never sets a player's or puck's display, so drop the inline
+    /// values we wrote and anything we hid comes back. Stick markers need nothing (see
     /// the patch). Safe when the minimap was never built.
     /// </summary>
     public static void Teardown()
@@ -81,6 +100,11 @@ public static class ArenaMinimap
                 var root = RowRoot(value);
                 if (root != null) root.style.display = StyleKeyword.Null;
             }
+
+            foreach (var (_, value) in Rows(PuckRowsField?.GetValue(minimap)))
+            {
+                if (value is VisualElement marker) marker.style.display = StyleKeyword.Null;
+            }
         }
         catch (Exception e)
         {
@@ -91,7 +115,16 @@ public static class ArenaMinimap
     /// <summary>The rows of one of the minimap's keyed element lists, as key and value pairs.</summary>
     private static IEnumerable<(object key, object value)> Rows(object list)
     {
-        if (list is not IEnumerable enumerable) yield break;
+        // The list can be used in a foreach but isn't an IEnumerable; the dictionary it wraps is.
+        if (list == null) yield break;
+        if (!_rowsProperties.TryGetValue(list.GetType(), out var rows))
+        {
+            rows = list.GetType().GetProperty("Rows");
+            _rowsProperties[list.GetType()] = rows;
+            if (rows == null) Plugin.LogError($"ArenaMinimap: {list.GetType()} has no Rows; no markers will be hidden.");
+        }
+
+        if (rows?.GetValue(list) is not IEnumerable enumerable) yield break;
 
         foreach (object pair in enumerable)
         {
