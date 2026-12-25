@@ -44,8 +44,9 @@ public static class MinimapObjects
     private static readonly Color DefaultBlue = new(0.231f, 0.510f, 0.965f, 1f);
     private static readonly Color DefaultRed = new(0.820f, 0.200f, 0.200f, 1f);
 
-    private static Color GetTeamColor(bool isRed)
+    internal static Color GetTeamColor(bool isRed)
     {
+        EnsureTRL();
         if (_trlApiType != null)
         {
             try
@@ -76,7 +77,6 @@ public static class MinimapObjects
     private static readonly List<VisualElement> _coneElements = new();
     private static readonly List<VisualElement> _jailElements = new();
     private static VisualElement _rockElement;
-    private static readonly List<VisualElement> _goalElements = new();
 
     private static VisualElement _minimapContent;
 
@@ -84,8 +84,6 @@ public static class MinimapObjects
 
     private static float _accumulator;
     private const float UpdateInterval = 0.1f; // 10 Hz — fast enough to feel responsive
-
-    // ─── Default goal positions ──────────────────────────────────────
 
     // ─── Center wall constants ───────────────────────────────────────
     // Gap is 10 units wide on X, centered on origin.
@@ -106,8 +104,6 @@ public static class MinimapObjects
             if (_accumulator < UpdateInterval) return;
             _accumulator = 0f;
 
-            EnsureTRL();
-
             VisualElement content = (VisualElement)_contentField.GetValue(__instance);
             if (content == null) return;
             _minimapContent = content;
@@ -120,7 +116,6 @@ public static class MinimapObjects
             int obstacleIdx = 0;
             int coneIdx = 0;
             int jailIdx = 0;
-            int goalIdx = 0;
 
             // ── Obstacles (black rectangles, rendered below everything) ──
 
@@ -167,29 +162,9 @@ public static class MinimapObjects
 
             RenderRock(team, bounds, __instance);
 
-            // ── Goals (team-colored C/U shape, only when non-default position/scale) ──
-
-            if (FuckGoals.GoalsAreNonDefault)
-            {
-                try
-                {
-                    Goal[] goals = UnityEngine.Object.FindObjectsByType<Goal>(FindObjectsSortMode.None);
-                    foreach (Goal goal in goals)
-                    {
-                        if (goal == null) continue;
-                        bool isRed = goal.gameObject.name.Contains("Red");
-                        RenderGoal(goal, isRed, ref goalIdx, team, bounds, __instance);
-                    }
-                }
-                catch { /* Goal type might not be loaded yet */ }
-            }
-
-            HideExcess(_goalElements, goalIdx);
-
             // ── Z-ordering: SendToBack in reverse priority order ──
             // Last call to SendToBack ends up at the very bottom.
-            // Order: goals first (above obstacles), then obstacles/cones/jails/rock (very bottom).
-            SendAllToBack(_goalElements, goalIdx);
+            // Goals (MinimapGoals) put themselves at the very bottom every update.
             if (_rockElement != null && _rockElement.style.display == DisplayStyle.Flex)
                 _rockElement.SendToBack();
             SendAllToBack(_jailElements, jailIdx);
@@ -506,87 +481,6 @@ public static class MinimapObjects
         PositionElement(_rockElement, mmPos, mmSize.x, mmSize.y);
     }
 
-    // ─── Goal rendering (C/U shape drawn with 2px lines) ───────────────
-
-    private const float GoalLineThickness = 2f;
-
-    /// <summary>
-    /// Renders a goal as three 2px lines forming a C/U shape: back + two sides.
-    /// The opening faces the goal's forward direction.
-    /// </summary>
-    private static void RenderGoal(Goal goal, bool isRed, ref int idx, PlayerTeam team, Bounds bounds, UIMinimap minimap)
-    {
-        Vector3 worldPos = goal.transform.position;
-        Vector3 scale = goal.transform.localScale;
-
-        float goalWidth = 3.5f * scale.x;
-        float goalDepth = 2.5f * scale.z;
-
-        // B1149's goal remodel flipped the goal roots 180deg about Y (the same flip the custom
-        // frame cancels with its swapped Y rotation in FuckGoals). goal.transform.forward now
-        // points opposite the net opening, so negate it to keep the C's mouth facing correctly.
-        Vector3 forward = -goal.transform.forward;
-        Vector3 right = goal.transform.right;
-
-        Color color = GetTeamColor(isRed);
-
-        // Four corners of the goal mouth (C shape)
-        // Back-left, back-right, front-left, front-right
-        Vector3 backLeft = worldPos - forward * (goalDepth / 2f) - right * (goalWidth / 2f);
-        Vector3 backRight = worldPos - forward * (goalDepth / 2f) + right * (goalWidth / 2f);
-        Vector3 frontLeft = worldPos + forward * (goalDepth / 2f) - right * (goalWidth / 2f);
-        Vector3 frontRight = worldPos + forward * (goalDepth / 2f) + right * (goalWidth / 2f);
-
-        // Convert all corners to minimap coords
-        Vector2 mmBL = WorldToMinimap(minimap, backLeft, team, bounds);
-        Vector2 mmBR = WorldToMinimap(minimap, backRight, team, bounds);
-        Vector2 mmFL = WorldToMinimap(minimap, frontLeft, team, bounds);
-        Vector2 mmFR = WorldToMinimap(minimap, frontRight, team, bounds);
-
-        // Back line: backLeft → backRight
-        RenderGoalLine(mmBL, mmBR, color, ref idx);
-        // Left side: backLeft → frontLeft
-        RenderGoalLine(mmBL, mmFL, color, ref idx);
-        // Right side: backRight → frontRight
-        RenderGoalLine(mmBR, mmFR, color, ref idx);
-    }
-
-    /// <summary>
-    /// Draws a 2px line between two minimap-space points using a rotated VisualElement.
-    /// </summary>
-    private static void RenderGoalLine(Vector2 mmA, Vector2 mmB, Color color, ref int idx)
-    {
-        // Convert to pixel-space (negate X to match translate convention)
-        float ax = -mmA.x, ay = mmA.y;
-        float bx = -mmB.x, by = mmB.y;
-
-        float dx = bx - ax;
-        float dy = by - ay;
-        float length = Mathf.Sqrt(dx * dx + dy * dy);
-        length = Mathf.Max(length, 2f);
-        float angle = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
-
-        // Midpoint for positioning
-        float mx = (ax + bx) / 2f;
-        float my = (ay + by) / 2f;
-
-        VisualElement el = GetOrCreateElement(_goalElements, ref idx, () =>
-        {
-            var ve = new VisualElement();
-            ve.style.position = Position.Absolute;
-            ve.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
-            _minimapContent.Add(ve);
-            return ve;
-        });
-
-        el.style.display = DisplayStyle.Flex;
-        el.style.backgroundColor = new StyleColor(color);
-        el.style.width = length;
-        el.style.height = GoalLineThickness;
-        el.style.translate = new Translate(mx, my);
-        el.style.rotate = new Rotate(Angle.Degrees(angle));
-    }
-
     // ─── Pool helpers ────────────────────────────────────────────────
 
     private static VisualElement GetOrCreateElement(List<VisualElement> pool, ref int idx, Func<VisualElement> factory)
@@ -630,9 +524,6 @@ public static class MinimapObjects
             _rockElement.RemoveFromHierarchy();
             _rockElement = null;
         }
-
-        foreach (var el in _goalElements) el.RemoveFromHierarchy();
-        _goalElements.Clear();
 
         _minimapContent = null;
     }

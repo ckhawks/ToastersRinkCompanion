@@ -6,8 +6,8 @@ namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
 /// The minimap for a rink of another size (<see cref="RinkSize"/>), in the look of the game's own. Drawn as
-/// shapes rather than a picture, so it is sharp at any scale. The nets are <see cref="MinimapObjects"/>'s, as
-/// whenever the server has moved them.
+/// shapes rather than a picture, so it is sharp at any scale. Also for the usual rink while the server has
+/// moved the goals: this has no nets painted in, <see cref="MinimapGoals"/> draws them where they are.
 /// </summary>
 public static class RinkMinimap
 {
@@ -19,7 +19,19 @@ public static class RinkMinimap
     private static readonly Color LowColor = new(0.62f, 0.80f, 0.95f);
     private static readonly Color HighColor = new(0.98f, 0.87f, 0.68f);
 
-    public static void Show(RinkPlan plan)
+    private static RinkPlan _shown;
+
+    /// <summary>Puts up whichever map the rink and the goals call for now.</summary>
+    public static void Refresh()
+    {
+        RinkPlan wanted = RinkSize.Changed || FuckGoals.GoalsAreNonDefault ? RinkSize.Plan : null;
+        if (wanted == _shown) return;
+        _shown = wanted;
+        if (wanted != null) Show(wanted);
+        else MinimapArt.Hide(typeof(RinkMinimap));
+    }
+
+    private static void Show(RinkPlan plan)
     {
         var area = new Rect(-plan.halfX, -plan.halfZ, 2f * plan.halfX, 2f * plan.halfZ);
         var fill = new VisualElement { name = "RinkMinimapIce" };
@@ -28,8 +40,6 @@ public static class RinkMinimap
         lines.generateVisualContent = context => DrawLines(new Canvas(context, area), plan);
         MinimapArt.Show(typeof(RinkMinimap), area, fill, lines);
     }
-
-    public static void Hide() => MinimapArt.Hide(typeof(RinkMinimap));
 
     private static void DrawIce(Canvas canvas, RinkPlan plan)
     {

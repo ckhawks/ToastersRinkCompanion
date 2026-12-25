@@ -66,39 +66,34 @@ public static class FuckGoals
     {
         bool isRed = goal.gameObject.name.Contains("Red");
 
+        // Clean up any previously spawned frames for this goal
+        CleanupCustomFrame(goal);
+
+        // The goal's own frame, if it can move: drawn as part of a static batch, it stays where it was.
+        // B1149's goal remodel nested it below the goal root, so search the whole hierarchy. The net is a
+        // SkinnedMeshRenderer, so it is not matched here and moves with the goal as it is.
+        List<MeshRenderer> own = new();
+        foreach (MeshRenderer renderer in goal.gameObject.GetComponentsInChildren<MeshRenderer>())
+            if (renderer != null && renderer.enabled) own.Add(renderer);
+        if (!own.Exists(renderer => renderer.isPartOfStaticBatch)) return;
+
         // Load prefabs if not already loaded
         LoadPrefabRed();
         LoadPrefabBlue();
 
-        // Clean up any previously spawned frames for this goal
-        CleanupCustomFrame(goal);
+        foreach (MeshRenderer renderer in own) renderer.enabled = false;
+        DisabledRenderers[goal] = own;
 
-        // Disable the goal's currently-enabled mesh renderers and track them. B1149's goal
-        // remodel nested the visual frame mesh below the goal root (it used to sit on direct
-        // children), so search the whole hierarchy instead of just immediate children. The net
-        // is a SkinnedMeshRenderer, so it is not matched here and stays visible as before.
-        List<MeshRenderer> disabledRenderers = new();
-        foreach (MeshRenderer renderer in goal.gameObject.GetComponentsInChildren<MeshRenderer>())
-        {
-            if (renderer != null && renderer.enabled)  // Only disable if currently enabled
-            {
-                renderer.enabled = false;
-                disabledRenderers.Add(renderer);
-            }
-        }
-        DisabledRenderers[goal] = disabledRenderers;
-
-        // Instantiate custom frame
         GameObject newFrame = Object.Instantiate(isRed ? goalFrameRedPrefab : goalFrameBluePrefab, goal.transform);
 
-        // Fix shaders
-        MeshRenderer[] renderers = newFrame.GetComponentsInChildren<MeshRenderer>();
-        foreach (MeshRenderer renderer in renderers)
+        // In the frame's own material, so it is the game's red or blue, or whatever Reskin Loader makes it.
+        MeshRenderer look = own.Find(renderer => renderer.name == "Goal Frame") ?? own[0];
+        foreach (MeshRenderer renderer in newFrame.GetComponentsInChildren<MeshRenderer>())
         {
-            foreach (Material mat in renderer.sharedMaterials)
-            {
-                mat.shader = Shader.Find("Universal Render Pipeline/Lit");
-            }
+            Material[] materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++) materials[i] = look.sharedMaterial;
+            renderer.sharedMaterials = materials;
+            renderer.shadowCastingMode = look.shadowCastingMode;
         }
 
         // Configure frame transform. The Y is swapped (red 0 / blue 180) versus pre-B1149 to
@@ -153,6 +148,8 @@ public static class FuckGoals
     public static void CleanupAllCustomFrames()
     {
         GoalsAreNonDefault = false;
+        MinimapGoals.OnGoalsMoved();
+        RinkMinimap.Refresh();
         Goal[] goals = Object.FindObjectsByType<Goal>(FindObjectsSortMode.None);
         foreach (Goal goal in goals)
         {
@@ -182,6 +179,8 @@ public static class FuckGoals
             Quaternion blueRot = new Quaternion(payload.blueRotation.x, payload.blueRotation.y, payload.blueRotation.z, payload.blueRotation.w);
 
             GoalsAreNonDefault = payload.modified;
+            MinimapGoals.OnGoalsMoved();
+            RinkMinimap.Refresh();
 
             Plugin.Log($"Goal positions updated. NonDefault={GoalsAreNonDefault} redPos={redPos} bluePos={bluePos} redScl={redScl} blueScl={blueScl}");
 

@@ -54,6 +54,8 @@ public static class RinkSize
     /// <summary>The rink in use.</summary>
     public static RinkPlan Plan => _current ?? RinkPlan.Full;
 
+    public static bool Changed => _current != null;
+
     public static void RegisterHandlers()
     {
         JsonMessageRouter.RegisterTypedHandler<Payload>(MessageType, (_, payload) =>
@@ -70,7 +72,7 @@ public static class RinkSize
     {
         _current = plan;
         if (!RinkBoards.Place(plan)) Plugin.LogError("Rink size: the level's board collider wasn't found.");
-        RinkMinimap.Show(plan);
+        RinkMinimap.Refresh();
         StandMemeBoard();
 
         var level = GameObject.Find("Level Default");
@@ -115,7 +117,7 @@ public static class RinkSize
     {
         _current = null;
         RinkBoards.Remove();
-        RinkMinimap.Hide();
+        RinkMinimap.Refresh();
         RinkIceDisplay.Clear();
         StandMemeBoard();
         if (_root != null) Object.Destroy(_root);
