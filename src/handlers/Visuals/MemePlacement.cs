@@ -32,6 +32,14 @@ public static class MemePlacement
         _turn = Quaternion.Euler(0f, yaw - 90f, 0f);
     }
 
+    /// <summary>Stands the board somewhere else, facing this way.</summary>
+    public static void SetAtBoards(Vector3 foot, Vector3 facing)
+    {
+        _anchor = foot;
+        // The default board faces +X, which is yaw 90.
+        _turn = Quaternion.Euler(0f, Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg - 90f, 0f);
+    }
+
     /// <summary>A point given for the default placement, moved to the current one.</summary>
     public static Vector3 Map(Vector3 defaultPosition) => _anchor + _turn * (defaultPosition - DefaultAnchor);
 

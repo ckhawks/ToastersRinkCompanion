@@ -8,8 +8,7 @@ public static class Tarps
     private static readonly PrefabSpawner _spawner = new(
         "assetbundles/goaltargettarp",
         "assets/toaster's rink/goaltargettarp.prefab",
-        new PrefabSpawner.SpawnPoint(Vector3.zero, new Vector3(-90, 0, 0)),
-        new PrefabSpawner.SpawnPoint(Vector3.zero, new Vector3(-90, 180, 0)));
+        RinkProps.Tarps);
 
     public static IReadOnlyList<GameObject> SpawnedObjects => _spawner.SpawnedObjects;
 

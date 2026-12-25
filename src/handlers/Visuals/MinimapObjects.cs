@@ -88,9 +88,9 @@ public static class MinimapObjects
     // ─── Default goal positions ──────────────────────────────────────
 
     // ─── Center wall constants ───────────────────────────────────────
-    // Gap is 10 units wide on X, centered on origin. Rink is 45 units wide on X.
+    // Gap is 10 units wide on X, centered on origin.
     private const float CenterWallGapHalfWidth = 5f;
-    private const float RinkHalfWidth = 22.5f;
+    private static float RinkHalfWidth => RinkSize.Plan.halfX;
 
     // ─── Harmony patch ───────────────────────────────────────────────
 
@@ -125,7 +125,7 @@ public static class MinimapObjects
             // ── Obstacles (black rectangles, rendered below everything) ──
 
             foreach (var go in Portals.SpawnedObjects)
-                RenderObstacle(go, ref obstacleIdx, team, bounds, __instance);
+                RenderPortal(go, ref obstacleIdx, team, bounds, __instance);
 
             foreach (var go in Ramps.SpawnedObjects)
                 RenderObstacle(go, ref obstacleIdx, team, bounds, __instance);
@@ -270,8 +270,14 @@ public static class MinimapObjects
         if (go == null) return;
 
         var (center, size) = GetXZBounds(go);
-        // Clamp width to rink bounds (45 units on X)
+        // Only the part inside the rink: some reach past its boards.
         float clampedX = Mathf.Min(size.x, RinkHalfWidth * 2f);
+        float halfLength = RinkSize.Plan.halfZ;
+        float fromZ = Mathf.Max(center.z - size.z / 2f, -halfLength);
+        float toZ = Mathf.Min(center.z + size.z / 2f, halfLength);
+        if (toZ <= fromZ) return;
+        center.z = (fromZ + toZ) / 2f;
+        size.z = toZ - fromZ;
         Vector2 mmPos = WorldToMinimap(minimap, center, team, bounds);
         Vector2 mmSize = WorldSizeToMinimapSize(minimap, center, clampedX, size.z, team, bounds);
 
@@ -282,6 +288,31 @@ public static class MinimapObjects
         el.style.borderTopRightRadius = 0;
         el.style.borderBottomLeftRadius = 0;
         el.style.borderBottomRightRadius = 0;
+        el.style.rotate = new Rotate(0f);
+        PositionElement(el, mmPos, mmSize.x, mmSize.y);
+    }
+
+    /// <summary>A portal's frame, turned the way it stands (round boards have them at an angle).</summary>
+    private static void RenderPortal(GameObject go, ref int idx, PlayerTeam team, Bounds bounds, UIMinimap minimap)
+    {
+        if (go == null) return;
+
+        // The frame is behind the prefab's origin.
+        const float width = 9.2f;
+        const float depth = 1.2f;
+        const float behind = 2.7f;
+        Vector3 center = go.transform.TransformPoint(0f, 0f, -behind);
+        Vector2 mmPos = WorldToMinimap(minimap, center, team, bounds);
+        Vector2 mmSize = WorldSizeToMinimapSize(minimap, center, width, depth, team, bounds);
+
+        VisualElement el = GetOrCreateElement(_obstacleElements, ref idx, CreateObstacleElement);
+        el.style.display = DisplayStyle.Flex;
+        el.style.borderTopLeftRadius = 0;
+        el.style.borderTopRightRadius = 0;
+        el.style.borderBottomLeftRadius = 0;
+        el.style.borderBottomRightRadius = 0;
+        // Red's map is turned half round, which a rectangle doesn't show.
+        el.style.rotate = new Rotate(go.transform.eulerAngles.y);
         PositionElement(el, mmPos, mmSize.x, mmSize.y);
     }
 
@@ -347,6 +378,7 @@ public static class MinimapObjects
             el.style.borderTopRightRadius = 0;
             el.style.borderBottomLeftRadius = 0;
             el.style.borderBottomRightRadius = 0;
+            el.style.rotate = new Rotate(0f);
             PositionElement(el, mmPos, mmSize.x, mmSize.y);
         }
 
@@ -365,6 +397,7 @@ public static class MinimapObjects
             el.style.borderTopRightRadius = 0;
             el.style.borderBottomLeftRadius = 0;
             el.style.borderBottomRightRadius = 0;
+            el.style.rotate = new Rotate(0f);
             PositionElement(el, mmPos, mmSize.x, mmSize.y);
         }
     }

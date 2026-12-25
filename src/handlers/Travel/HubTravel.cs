@@ -17,12 +17,12 @@ public static class HubTravel
     private const string RinkOwner = "rink-hub-portal";
     private const string HubOwner = "hub-portals";
 
-    // Against the boards at center ice, facing the middle of the rink.
-    private static readonly Vector3 RinkPortalPosition = new(21.5f, 0f, 0f);
-    private static readonly Quaternion RinkPortalRotation = Quaternion.LookRotation(Vector3.left, Vector3.up);
+    // Against the boards at center ice, facing the middle of the rink. The Suite sends pucks through it
+    // (HockeyModule.StandingPortals) and has to have it in the same place.
+    private const float RinkPortalInward = 1f;
+    private const float RinkPortalHalfWidth = 1.55f;
     // The old teleporter, if the hub bundle isn't installed.
-    private static readonly Vector3 FallbackPortalPosition = new(19.2f, 0f, 0f);
-    private static readonly Quaternion FallbackPortalRotation = Quaternion.Euler(0f, -90f, 0f);
+    private const float FallbackPortalInward = 3.3f;
     private static readonly Vector3 FallbackAreaSize = new(1.6f, 3f, 1.6f);
     private static bool _rinkPortalIsHubModel;
 
@@ -104,9 +104,11 @@ public static class HubTravel
         bool show = GlobalStateManager.GameState.Phase == GamePhase.Warmup && !HubMapDisplay.IsShown;
         if (show && _rinkPortal == null)
         {
-            _rinkPortal = HubPortalModel.Spawn(RinkPortalPosition, RinkPortalRotation);
+            Vector3 at = RinkProps.AtSide(RinkSize.Plan, 1f, RinkPortalInward, RinkPortalHalfWidth, out Vector3 outward);
+            Quaternion facing = Quaternion.LookRotation(-outward, Vector3.up);
+            _rinkPortal = HubPortalModel.Spawn(at, facing);
             _rinkPortalIsHubModel = _rinkPortal != null;
-            if (_rinkPortal == null) _rinkPortal = Portals.SpawnLoose(FallbackPortalPosition, FallbackPortalRotation);
+            if (_rinkPortal == null) _rinkPortal = Portals.SpawnLoose(at - outward * (FallbackPortalInward - RinkPortalInward), facing);
             if (_rinkPortal == null) return;
             _rinkPortal.name = "TRC_HubPortal";
             // The server has no portal here, so it must not be solid on our side either.
@@ -130,6 +132,9 @@ public static class HubTravel
         Vector3 world = t.rotation * local;
         return new Bounds(t.TransformPoint(0f, local.y / 2f, 0.6f), new Vector3(Mathf.Abs(world.x), Mathf.Abs(world.y), Mathf.Abs(world.z)));
     }
+
+    /// <summary>The boards it stands against are somewhere else now; Tick puts it up again there.</summary>
+    public static void OnRinkChanged() => DestroyRinkPortal();
 
     private static void DestroyRinkPortal()
     {

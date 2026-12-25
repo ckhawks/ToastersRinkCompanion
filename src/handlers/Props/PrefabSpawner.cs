@@ -1,13 +1,15 @@
 // PrefabSpawner.cs
 
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
 /// Shared implementation for the many "load a prefab from an asset bundle, spawn
-/// one or more copies at fixed transforms, force URP shaders on every mesh, and
+/// one or more copies where they go on the rink (<see cref="RinkProps"/>), force URP shaders on every mesh, and
 /// despawn on disable" prop handlers (Pillars, BigWalls, CenterWall, Tarps,
 /// SpeedBumps, DummyX2, Ramps, GoalRamps, Portals, ...).
 ///
@@ -16,27 +18,10 @@ namespace ToastersRinkCompanion.handlers;
 /// </summary>
 public sealed class PrefabSpawner
 {
-    public readonly struct SpawnPoint
-    {
-        public readonly Vector3 Position;
-        public readonly Quaternion Rotation;
-
-        public SpawnPoint(Vector3 position, Quaternion rotation)
-        {
-            Position = position;
-            Rotation = rotation;
-        }
-
-        public SpawnPoint(Vector3 position, Vector3 eulerDegrees)
-            : this(position, Quaternion.Euler(eulerDegrees)) { }
-
-        public static SpawnPoint AtOrigin =>
-            new SpawnPoint(Vector3.zero, Quaternion.identity);
-    }
-
     private readonly string _bundlePath;
     private readonly string _assetPath;
-    private readonly SpawnPoint[] _spawnPoints;
+    private readonly Func<RinkPlan, PropSpot[]> _spots;
+    private bool _enabled;
 
     private AssetBundle _loadedBundle;
     private GameObject _prefab;
@@ -45,13 +30,11 @@ public sealed class PrefabSpawner
     /// <summary>Every spawner constructed so far, so plugin disable can reach them all.</summary>
     private static readonly List<PrefabSpawner> _all = new();
 
-    public PrefabSpawner(string bundlePath, string assetPath, params SpawnPoint[] spawnPoints)
+    public PrefabSpawner(string bundlePath, string assetPath, Func<RinkPlan, PropSpot[]> spots)
     {
         _bundlePath = bundlePath;
         _assetPath = assetPath;
-        _spawnPoints = spawnPoints.Length == 0
-            ? new[] { SpawnPoint.AtOrigin }
-            : spawnPoints;
+        _spots = spots;
         _all.Add(this);
     }
 
@@ -75,6 +58,13 @@ public sealed class PrefabSpawner
         }
     }
 
+    /// <summary>The rink changed size: whatever is out goes where it belongs on the new one.</summary>
+    public static void OnRinkChanged()
+    {
+        foreach (var spawner in _all)
+            if (spawner._enabled) spawner.SetEnabled(true);
+    }
+
     public void Teardown()
     {
         Clear();
@@ -93,17 +83,19 @@ public sealed class PrefabSpawner
     public void SetEnabled(bool enabled)
     {
         Clear();
+        _enabled = enabled;
         if (!enabled) return;
 
         if (_prefab == null) LoadPrefab();
         if (_prefab == null) return; // load failed; already logged
 
-        foreach (var sp in _spawnPoints)
+        foreach (var spot in _spots(RinkSize.Plan))
         {
             var go = Object.Instantiate(_prefab);
             ApplyUrpShader(go);
-            go.transform.position = sp.Position;
-            go.transform.rotation = sp.Rotation;
+            go.transform.position = spot.Position;
+            go.transform.rotation = spot.Rotation;
+            go.transform.localScale = Vector3.Scale(go.transform.localScale, spot.Scale);
             _spawned.Add(go);
         }
     }
@@ -128,6 +120,7 @@ public sealed class PrefabSpawner
         foreach (var go in _spawned)
             if (go != null) Object.Destroy(go);
         _spawned.Clear();
+        _enabled = false;
     }
 
     private void LoadPrefab()

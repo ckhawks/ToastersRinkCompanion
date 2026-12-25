@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -20,9 +18,7 @@ namespace ToastersRinkCompanion.handlers;
 /// lines are drawn over it at full strength. Rooms are boxes round named parts of the model, checked in order, so a small room
 /// inside a bigger room's box still wins (see <see cref="BuildRooms"/>).
 ///
-/// The vanilla minimap maps a world position to content-relative pixels through its Bounds; the plan
-/// widens Bounds to the plan's aspect inside the minimap's box and centres it on the hub. For the red
-/// team vanilla flips every position, which is the plan turned half a turn, so the plan turns too.
+/// <see cref="MinimapArt"/> puts it in the minimap and fits the players onto it.
 /// </summary>
 public static class HubMinimap
 {
@@ -48,8 +44,6 @@ public static class HubMinimap
     /// <summary>The room the local player is in, upper case; empty when none.</summary>
     public static string CurrentRoom { get; private set; } = "";
 
-    public static bool Active => _plan != null;
-
     // ------------------------------------------------------------------ build
 
     public static void Attach(GameObject hall, List<PortalLayout.Spoke> spokes)
@@ -60,6 +54,7 @@ public static class HubMinimap
             BuildRooms(hall, spokes);
             _plan = BuildPlan(hall, out _lines);
             if (_plan == null) return;
+            MinimapArt.Show(typeof(HubMinimap), _planArea, Image("HubMinimapPlan", _plan), Image("HubMinimapLines", _lines));
             hall.AddComponent<RoomTracker>();
             Plugin.Log($"HubMinimap: {_plan.width}x{_plan.height} plan over x {_planArea.xMin:0}..{_planArea.xMax:0}, z {_planArea.yMin:0}..{_planArea.yMax:0}; rooms: "
                 + string.Join("; ", _rooms.Select(r => $"{r.Label} x {r.Area.xMin:0}..{r.Area.xMax:0} z {r.Area.yMin:0}..{r.Area.yMax:0}")));
@@ -73,8 +68,7 @@ public static class HubMinimap
 
     public static void Detach()
     {
-        RestoreMinimap();
-        _failed = false;
+        MinimapArt.Hide(typeof(HubMinimap));
         if (_plan != null) UnityEngine.Object.Destroy(_plan);
         _plan = null;
         if (_lines != null) UnityEngine.Object.Destroy(_lines);
@@ -302,6 +296,13 @@ public static class HubMinimap
         return MakeTexture("HubMinimapPlan", w, h, pixels);
     }
 
+    private static VisualElement Image(string name, Texture2D texture)
+    {
+        var image = new VisualElement { name = name };
+        image.style.backgroundImage = new StyleBackground(texture);
+        return image;
+    }
+
     private static Texture2D MakeTexture(string name, int w, int h, Color32[] pixels)
     {
         var texture = new Texture2D(w, h, TextureFormat.RGBA32, false)
@@ -359,190 +360,6 @@ public static class HubMinimap
             if (label == CurrentRoom) return;
             CurrentRoom = label;
             HubHud.RefreshPhase();
-        }
-    }
-
-    // ------------------------------------------------------------------ minimap
-
-    private static readonly FieldInfo BackgroundField = AccessTools.Field(typeof(UIMinimap), "background");
-    private static readonly FieldInfo ForegroundField = AccessTools.Field(typeof(UIMinimap), "foreground");
-    private static readonly FieldInfo ContentField = AccessTools.Field(typeof(UIMinimap), "content");
-
-    private class Saved
-    {
-        public UIMinimap Minimap;
-        public Bounds Bounds;
-        public VisualElement Background;
-        public StyleBackground BackgroundImage;
-        public StyleColor BackgroundColor;
-        public VisualElement Foreground;
-        public StyleBackground ForegroundImage;
-        public StyleColor ForegroundColor;
-        public readonly List<(VisualElement element, StyleEnum<DisplayStyle> display)> Hidden = new();
-        public VisualElement Plan;
-        public VisualElement Lines;
-    }
-
-    private static Saved _saved;
-    // Set when the swap throws, so a broken minimap is left vanilla rather than retried every frame.
-    private static bool _failed;
-
-    /// <summary>Swaps the rink art for the plan, the first time the minimap updates while it's needed.</summary>
-    private static void ApplyMinimap(UIMinimap minimap)
-    {
-        RestoreMinimap();
-        var background = BackgroundField?.GetValue(minimap) as VisualElement;
-        var foreground = ForegroundField?.GetValue(minimap) as VisualElement;
-        if (background == null) return;
-
-        var saved = new Saved
-        {
-            Minimap = minimap,
-            Bounds = minimap.Bounds,
-            Background = background,
-            BackgroundImage = background.style.backgroundImage,
-            BackgroundColor = background.style.backgroundColor,
-            Foreground = foreground,
-        };
-
-        // The fills go inside the background, so the background opacity setting dims them as it does the
-        // rink art, and the lines inside the foreground (where the rink's lines were), which that setting
-        // leaves alone. Anything that turns the minimap's layers (TRL's rotation) carries both. The rink
-        // art itself goes.
-        ClearLayer(background, saved);
-        saved.Plan = AddImage(background, "HubMinimapPlan", _plan);
-        if (foreground != null)
-        {
-            saved.ForegroundImage = foreground.style.backgroundImage;
-            saved.ForegroundColor = foreground.style.backgroundColor;
-            ClearLayer(foreground, saved);
-        }
-        saved.Lines = AddImage(foreground ?? background, "HubMinimapLines", _lines);
-
-        _saved = saved;
-    }
-
-    private static void ClearLayer(VisualElement layer, Saved saved)
-    {
-        layer.style.backgroundImage = new StyleBackground(StyleKeyword.None);
-        layer.style.backgroundColor = new StyleColor(Color.clear);
-        foreach (var child in layer.Children().ToList())
-        {
-            saved.Hidden.Add((child, child.style.display));
-            child.style.display = DisplayStyle.None;
-        }
-    }
-
-    private static VisualElement AddImage(VisualElement layer, string name, Texture2D texture)
-    {
-        var image = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
-        image.style.position = Position.Absolute;
-        image.style.backgroundImage = new StyleBackground(texture);
-        layer.Add(image);
-        return image;
-    }
-
-    private static void RestoreMinimap()
-    {
-        var saved = _saved;
-        _saved = null;
-        if (saved == null) return;
-        try
-        {
-            saved.Plan?.RemoveFromHierarchy();
-            saved.Lines?.RemoveFromHierarchy();
-            if (saved.Background != null)
-            {
-                saved.Background.style.backgroundImage = saved.BackgroundImage;
-                saved.Background.style.backgroundColor = saved.BackgroundColor;
-            }
-            if (saved.Foreground != null)
-            {
-                saved.Foreground.style.backgroundImage = saved.ForegroundImage;
-                saved.Foreground.style.backgroundColor = saved.ForegroundColor;
-            }
-            foreach (var (element, display) in saved.Hidden)
-                if (element != null) element.style.display = display;
-            if (saved.Minimap != null) saved.Minimap.Bounds = saved.Bounds;
-        }
-        catch (Exception e)
-        {
-            Plugin.LogError($"HubMinimap restore: {e.Message}");
-        }
-    }
-
-    /// <summary>
-    /// Fits the plan into the content box: one scale for both axes, so the plan keeps its shape, and the
-    /// vanilla Bounds widened to match so the players land on it.
-    /// </summary>
-    private static void Fit(UIMinimap minimap)
-    {
-        var content = ContentField?.GetValue(minimap) as VisualElement;
-        var saved = _saved;
-        if (content == null || saved?.Plan == null) return;
-
-        float cw = content.resolvedStyle.width;
-        float ch = content.resolvedStyle.height;
-        if (float.IsNaN(cw) || float.IsNaN(ch) || cw <= 0f || ch <= 0f) return;
-
-        float scale = Mathf.Min(cw / _planArea.width, ch / _planArea.height);
-        var centre = _planArea.center;
-        var team = PlayerRegistry.LocalPlayer ? PlayerRegistry.LocalPlayer.Team : PlayerTeam.None;
-        bool blue = team == PlayerTeam.Blue;
-
-        // Vanilla: offset = size * (position + Bounds.center) / Bounds.size, the position negated for
-        // anyone not on blue. Centring the hub means Bounds.center is minus its centre for blue, plus it
-        // otherwise.
-        var c = blue ? new Vector3(-centre.x, 0f, -centre.y) : new Vector3(centre.x, 0f, centre.y);
-        minimap.Bounds = new Bounds(c, new Vector3(cw / scale, saved.Bounds.size.y, ch / scale));
-
-        float pw = _planArea.width * scale;
-        float ph = _planArea.height * scale;
-        Place(saved.Plan, content, cw, ch, pw, ph, blue);
-        Place(saved.Lines, content, cw, ch, pw, ph, blue);
-    }
-
-    /// <summary>Centres a plan layer on the content box, in the space of the layer it sits in.</summary>
-    private static void Place(VisualElement image, VisualElement content, float cw, float ch, float pw, float ph, bool blue)
-    {
-        if (image?.parent == null) return;
-        // Content's corner, in the layer's space. The layers are normally siblings of one size.
-        var layer = image.parent;
-        Vector2 offset = Vector2.zero;
-        if (content.parent == layer) offset = content.layout.position;
-        else if (content.parent == layer.parent) offset = content.layout.position - layer.layout.position;
-
-        image.style.left = offset.x + (cw - pw) / 2f;
-        image.style.top = offset.y + (ch - ph) / 2f;
-        image.style.width = pw;
-        image.style.height = ph;
-        image.style.rotate = new Rotate(blue ? 0f : 180f);
-    }
-
-    [HarmonyPatch(typeof(UIMinimap), "Update")]
-    public static class UpdatePatch
-    {
-        [HarmonyPrefix]
-        public static void Prefix(UIMinimap __instance)
-        {
-            try
-            {
-                if (Active && !_failed)
-                {
-                    if (_saved == null || _saved.Minimap != __instance) ApplyMinimap(__instance);
-                    Fit(__instance);
-                }
-                else if (_saved != null)
-                {
-                    RestoreMinimap();
-                }
-            }
-            catch (Exception e)
-            {
-                Plugin.LogError($"HubMinimap: {e.Message}");
-                _failed = true;
-                RestoreMinimap();
-            }
         }
     }
 }

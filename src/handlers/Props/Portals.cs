@@ -8,8 +8,7 @@ public static class Portals
     private static readonly PrefabSpawner _spawner = new(
         "assetbundles/teleporter",
         "assets/toaster's rink/teleporter.prefab",
-        new PrefabSpawner.SpawnPoint(new Vector3(19.2f, 0, -20), new Vector3(0, -90, 0)),
-        new PrefabSpawner.SpawnPoint(new Vector3(-19.2f, 0, 20), new Vector3(0, 90, 0)));
+        RinkProps.Portals);
 
     public static IReadOnlyList<GameObject> SpawnedObjects => _spawner.SpawnedObjects;
 

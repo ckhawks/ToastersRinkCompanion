@@ -8,7 +8,7 @@ public static class Pillars
     private static readonly PrefabSpawner _spawner = new(
         "assetbundles/pillars",
         "assets/toaster's rink/pillars.prefab",
-        PrefabSpawner.SpawnPoint.AtOrigin);
+        RinkProps.Pillars);
 
     public static IReadOnlyList<GameObject> SpawnedObjects => _spawner.SpawnedObjects;
 

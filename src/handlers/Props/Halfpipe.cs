@@ -36,6 +36,14 @@ public static class Halfpipe
         });
     }
 
+    /// <summary>The boards it stands against are somewhere else now.</summary>
+    public static void OnRinkChanged()
+    {
+        if (_pipe == null) return;
+        Clear();
+        Build();
+    }
+
     private static void Build()
     {
         Collider boards = HalfpipeShape.FindBoards();

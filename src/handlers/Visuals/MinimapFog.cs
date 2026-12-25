@@ -26,8 +26,6 @@ public static class MinimapFog
     // Longer than any rink, so the shade always reaches past the edge of the map.
     private const float ShadeReach = 300f;
     private const int ShadeSteps = 24;
-    // The rink's corner radius as drawn on the map, as a share of the map's width.
-    private const float CornerRadius = 0.27f;
     private static readonly Color ShadeColor = new(0.05f, 0.08f, 0.12f, 0.4f);
 
     private delegate Vector2 MinimapOffset(UIMinimap minimap, Vector3 worldPosition, PlayerTeam localTeam);
@@ -159,10 +157,6 @@ public static class MinimapFog
             _shade?.RemoveFromHierarchy();
             _shade = new VisualElement { name = ShadeName, pickingMode = PickingMode.Ignore };
             _shade.style.position = Position.Absolute;
-            _shade.style.left = 0;
-            _shade.style.top = 0;
-            _shade.style.right = 0;
-            _shade.style.bottom = 0;
             _shade.style.overflow = Overflow.Hidden;
 
             // Painted on a child, because an element's own drawing isn't clipped by its overflow.
@@ -179,10 +173,28 @@ public static class MinimapFog
 
         _minimap = minimap;
         _shade.style.display = DisplayStyle.Flex;
-        RoundCorners(content.resolvedStyle.width * CornerRadius);
+        CoverRink(content);
         // New player and stick markers go in at the back, which would leave them under the shade.
         if (content.IndexOf(_shade) != 0) _shade.SendToBack();
         _shade[0].MarkDirtyRepaint();
+    }
+
+    /// <summary>Over the rink as drawn: all of the map, or the part a shorter one takes up (<see cref="MinimapArt"/>).</summary>
+    private static void CoverRink(VisualElement content)
+    {
+        RinkPlan rink = RinkSize.Plan;
+        float width = content.resolvedStyle.width;
+        float height = content.resolvedStyle.height;
+        float scale = Mathf.Min(width / (2f * rink.halfX), height / (2f * rink.halfZ));
+        if (float.IsNaN(scale) || scale <= 0f) return;
+
+        float side = (width - 2f * rink.halfX * scale) / 2f;
+        float end = (height - 2f * rink.halfZ * scale) / 2f;
+        _shade.style.left = side;
+        _shade.style.right = side;
+        _shade.style.top = end;
+        _shade.style.bottom = end;
+        RoundCorners(rink.corner * scale);
     }
 
     private static void RoundCorners(float radius)

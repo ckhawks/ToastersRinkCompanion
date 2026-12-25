@@ -21,7 +21,7 @@ public class DriftingNets : MonoBehaviour
     private static readonly Color PlatformRed = new(0.45f, 0.12f, 0.14f);
     private static readonly Color PlatformBlue = new(0.12f, 0.22f, 0.45f);
     // Where the server has the red net before it sets off.
-    private static readonly Vector3 UsualRed = new(0f, 0f, -40.95f);
+    private static Vector3 UsualRed => RinkSize.Plan.GoalAt(-1f);
 
     [Serializable]
     public class PathPayload
@@ -79,7 +79,7 @@ public class DriftingNets : MonoBehaviour
 
     private void Begin(PathPayload path)
     {
-        _path = new NetPath(path.seed, path.chaos);
+        _path = new NetPath(path.seed, path.chaos, RinkSize.Plan.ScaleX(), RinkSize.Plan.ScaleZ());
         _seed = path.seed;
         _startedAt = _shownStart = path.startedAt;
         Goal[] goals = Object.FindObjectsByType<Goal>(FindObjectsSortMode.None);

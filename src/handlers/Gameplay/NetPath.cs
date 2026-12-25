@@ -12,7 +12,7 @@ namespace ToastersRinkCompanion.handlers;
 /// </summary>
 public class NetPath
 {
-    // The oval at its widest. Leaves room for a goalie between the net and the boards.
+    // The oval at its widest, on the usual rink. Leaves room for a goalie between the net and the boards.
     private const float HalfX = 16f;
     private const float HalfZ = 34f;
     private const float LapSeconds = 260f;
@@ -21,6 +21,8 @@ public class NetPath
     private const float FullTurn = 2f * Mathf.PI;
 
     private readonly bool _chaos;
+    private readonly float _halfX;
+    private readonly float _halfZ;
     private readonly Lap _red;
     private readonly Lap _blue;
 
@@ -34,9 +36,12 @@ public class NetPath
         public float SpinSeconds;
     }
 
-    public NetPath(int seed, bool chaos)
+    /// <summary>The scales are the rink's size over the usual one.</summary>
+    public NetPath(int seed, bool chaos, float scaleX, float scaleZ)
     {
         _chaos = chaos;
+        _halfX = HalfX * scaleX;
+        _halfZ = HalfZ * scaleZ;
         var random = new System.Random(seed);
         _red = Draw(random);
         _blue = Draw(random);
@@ -91,9 +96,9 @@ public class NetPath
 
     private static float Phase(double seconds, float period) => (float)(seconds / period % 1.0) * FullTurn;
 
-    private static (Vector3, float) Place(float angle, float size, float turn, double seconds, Vector3 usual)
+    private (Vector3, float) Place(float angle, float size, float turn, double seconds, Vector3 usual)
     {
-        var position = new Vector3(HalfX * size * Mathf.Sin(angle), 0f, -HalfZ * size * Mathf.Cos(angle));
+        var position = new Vector3(_halfX * size * Mathf.Sin(angle), 0f, -_halfZ * size * Mathf.Cos(angle));
         float settled = Mathf.SmoothStep(0f, 1f, (float)Math.Min(seconds / SetOffSeconds, 1.0));
         position = Vector3.Lerp(usual, position, settled);
         // Open towards center ice, plus the turn.

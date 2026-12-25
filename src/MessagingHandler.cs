@@ -107,6 +107,7 @@ public static class MessagingHandler
         Ramps.ClearRamps();
         Warehouse.Clear();
         Halfpipe.Clear();
+        RinkSize.Clear();
         DriftingNets.Clear();
         StickEffects.Clear();
         Jail.ClearAllJails();
@@ -202,6 +203,7 @@ public static class MessagingHandler
             Ramps.RegisterHandlers();
             Warehouse.RegisterHandlers();
             Halfpipe.RegisterHandlers();
+            RinkSize.RegisterHandlers();
             DriftingNets.RegisterHandlers();
             StickEffects.RegisterHandlers();
             Pillars.RegisterHandlers();
