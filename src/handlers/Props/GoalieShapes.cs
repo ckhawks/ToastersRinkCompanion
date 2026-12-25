@@ -1,30 +1,25 @@
 using System.Collections.Generic;
 using ToastersRinkCompanion.modifiers;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ToastersRinkCompanion.handlers;
 
 /// <summary>
-/// The "AI Goalie Shape" modifier: draws the AI goalies as a plain box and hides the player under it.
-/// The server moves the same player body either way and gives it a box collider of the same size
-/// (Suite's GoalieShape.cs, keep the two in step).
+/// The "AI Goalie Shape" modifier: draws the AI goalies as a toaster, a windmill and so on, and hides
+/// the player underneath. The server moves the same player body either way, and the whole pose of the
+/// blocker is read back out of that body (BlockerModels.cs, the same file as the Suite's).
 /// </summary>
 public static class GoalieShapes
 {
     private const string ModifierKey = "aigoalieshape";
     private const string BotNamePrefix = "TotBot";
 
-    private static readonly Dictionary<string, Vector3> Sizes = new()
-    {
-        { "block", new Vector3(1.3f, 1.05f, 0.5f) },
-        { "paddle", new Vector3(0.75f, 1.6f, 0.3f) },
-    };
-
     private static readonly Color Red = new(0.78f, 0.12f, 0.12f);
     private static readonly Color Blue = new(0.12f, 0.3f, 0.8f);
 
     /// <summary>Null while the goalies look like goalies.</summary>
-    private static string _shape;
+    private static BlockerModel _model;
 
     public static void Setup() => ModEvents.Subscribe<PlayerBodySpawned>(message => Dress(message.PlayerBody));
 
@@ -34,22 +29,22 @@ public static class GoalieShapes
         string shape = null;
         ActiveModifierEntry entry = active.Find(m => m.key == ModifierKey);
         entry?.parameters?.TryGetValue("shape", out shape);
-        if (shape != null && !Sizes.ContainsKey(shape)) shape = null;
-        if (shape == _shape) return;
+        BlockerModel model = shape == null ? null : BlockerModel.Find(shape);
+        if (model == _model) return;
 
-        _shape = shape;
+        _model = model;
         foreach (Costume costume in Object.FindObjectsByType<Costume>(FindObjectsSortMode.None)) costume.TakeOff();
-        if (_shape == null) return;
+        if (_model == null) return;
         foreach (PlayerBody body in Object.FindObjectsByType<PlayerBody>(FindObjectsSortMode.None)) Dress(body);
     }
 
     private static void Dress(PlayerBody body)
     {
-        if (_shape == null || body == null || body.Player == null) return;
-        // Replay copies keep the name, so they get the box too.
+        if (_model == null || body == null || body.Player == null) return;
+        // Replay copies keep the name, so they get the blocker too.
         if (!body.Player.Username.ToString().StartsWith(BotNamePrefix)) return;
         if (body.GetComponent<Costume>() != null) return;
-        body.gameObject.AddComponent<Costume>().PutOn(body, Sizes[_shape]);
+        body.gameObject.AddComponent<Costume>().PutOn(body, _model);
     }
 
     private class Costume : MonoBehaviour
@@ -58,25 +53,41 @@ public static class GoalieShapes
         private const float LookAgainSeconds = 0.25f;
 
         private PlayerBody _body;
-        private GameObject _box;
-        private Material _material;
+        private BlockerModel _model;
+        private GameObject _root;
         private float _nextLook;
+        private bool? _red;
+        private readonly List<Piece> _pieces = new();
         private readonly HashSet<Renderer> _hidden = new();
 
-        public void PutOn(PlayerBody body, Vector3 size)
+        private class Piece
+        {
+            public BlockerPart Part;
+            public Transform At;
+            public Material Material;
+
+            /// <summary>The mesh already has its size, so it isn't scaled.</summary>
+            public bool Sized;
+        }
+
+        public void PutOn(PlayerBody body, BlockerModel model)
         {
             _body = body;
-            _box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _box.name = "Goalie Shape";
-            Destroy(_box.GetComponent<Collider>());
-            _box.transform.SetParent(body.transform, false);
-            // The body's origin rides just above the ice.
-            _box.transform.localPosition = new Vector3(0f, size.y * 0.5f, 0f);
-            _box.transform.localScale = size;
+            _model = model;
+            // Not under the body: that is what gets hidden, and some modifiers resize it.
+            _root = new GameObject($"Goalie Shape {model.Name}");
 
-            _material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            _material.SetFloat("_Smoothness", 0.35f);
-            _box.GetComponent<Renderer>().sharedMaterial = _material;
+            foreach (BlockerPart part in model.Parts)
+            {
+                var made = new GameObject(part.Shape.ToString());
+                made.transform.SetParent(_root.transform, false);
+                Material material = BlockerLook.MaterialFor(part);
+                made.AddComponent<MeshFilter>().sharedMesh = BlockerLook.MeshFor(part);
+                var renderer = made.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                if (part.Glow != null) renderer.shadowCastingMode = ShadowCastingMode.Off;
+                _pieces.Add(new Piece { Part = part, At = made.transform, Material = material, Sized = part.Rounding > 0f });
+            }
         }
 
         public void TakeOff()
@@ -93,7 +104,23 @@ public static class GoalieShapes
             if (_body == null || _body.Player == null) return;
 
             // A replay copy's team can arrive after its body; the bot's name says it from the start.
-            _material.color = _body.Player.Username.ToString().Contains("Red") ? Red : Blue;
+            bool red = _body.Player.Username.ToString().Contains("Red");
+            if (red != _red)
+            {
+                _red = red;
+                foreach (Piece piece in _pieces)
+                    if (piece.Part.TeamColor) piece.Material.color = red ? Red : Blue;
+            }
+
+            BlockerPose pose = _model.Read(_body.transform.position, _body.transform.rotation);
+            foreach (Piece piece in _pieces)
+            {
+                piece.Part.Place(pose, out Vector3 position, out Quaternion rotation, out Vector3 size);
+                piece.At.SetPositionAndRotation(position, rotation);
+                if (!piece.Sized) piece.At.localScale = size;
+                if (piece.Part.Brick) BlockerLook.LayBricks(piece.Material, Quaternion.Inverse(pose.Facing) * (position - pose.Position), pose.Position.y, size);
+                if (piece.Part.Glow != null) piece.Material.color = BlockerLook.Lit(piece.Part.Color, piece.Part.Glow(pose));
+            }
 
             if (Time.time >= _nextLook)
             {
@@ -109,13 +136,13 @@ public static class GoalieShapes
         private void Hide(GameObject from)
         {
             foreach (Renderer renderer in from.GetComponentsInChildren<Renderer>(true))
-                if (renderer.gameObject != _box && renderer.enabled) _hidden.Add(renderer);
+                if (renderer.enabled) _hidden.Add(renderer);
         }
 
         private void OnDestroy()
         {
-            Destroy(_box);
-            Destroy(_material);
+            Destroy(_root);
+            foreach (Piece piece in _pieces) Destroy(piece.Material);
         }
     }
 }
