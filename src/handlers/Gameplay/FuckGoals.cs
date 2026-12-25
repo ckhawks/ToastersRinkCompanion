@@ -105,7 +105,9 @@ public static class FuckGoals
         // cancel the goal roots' 180deg orientation flip from the B1149 goal remodel.
         newFrame.transform.localPosition = Vector3.zero;
         newFrame.transform.localRotation = Quaternion.Euler(-90f, isRed ? 0 : 180, 0);
-        newFrame.transform.localScale = new Vector3(92, 100, 92);
+        // The prefab is modeled at the size the level shows its goals (the model times 1.08, 1.08, 0.96),
+        // in hundredths. The net and the posts' colliders are that size too.
+        newFrame.transform.localScale = Vector3.one * 100f;
 
         // Track the spawned frame
         if (!SpawnedFrames.ContainsKey(goal))
