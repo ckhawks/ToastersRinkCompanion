@@ -96,7 +96,7 @@ public class BlockerModel
         for (int i = 0; i < 4; i++)
         {
             float angle = i * 90f;
-            BlockerPart sail = BlockerPart.Box(BlockerFrame.Body, 0f, 0.98f, 0f, 0.54f, 1.54f, 0.14f, White, BlockerTouch.Puck).Rounded(0.05f).Around(angle);
+            BlockerPart sail = BlockerPart.Box(BlockerFrame.Body, 0f, 1.015f, 0f, 0.54f, 1.47f, 0.14f, White, BlockerTouch.Puck).Rounded(0.05f).Around(angle);
             yield return i % 2 == 0 ? sail.InTeamColor() : sail;
             yield return BlockerPart.Box(BlockerFrame.Body, 0f, WheelRadius * 0.5f, 0.09f, 0.1f, WheelRadius, 0.08f, Wood).Around(angle);
             for (float along = 0.5f; along < WheelRadius; along += 0.35f)
@@ -113,21 +113,21 @@ public class BlockerModel
     // ── Wrecking ball: roll swings it from a frame over the net ──
 
     public const float PivotHeight = 4.15f;
-    public const float ChainLength = 3.27f;
-    public const float BallRadius = 0.8f;
+    public const float ChainLength = 3.17f;
+    public const float BallRadius = 0.95f;
 
     private static IEnumerable<BlockerPart> WreckingBall()
     {
         yield return BlockerPart.Ball(BlockerFrame.Body, 0f, -ChainLength, 0f, BallRadius * 2f, Iron, BlockerTouch.Puck).Shiny(0.7f);
         yield return BlockerPart.Drum(BlockerFrame.Body, 0f, -ChainLength, 0f, BallRadius + 0.012f, 0.16f, Color.white).InTeamColor();
         yield return BlockerPart.Drum(BlockerFrame.Body, 0f, -ChainLength + BallRadius, 0f, 0.16f, 0.16f, Steel);
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 18; i++)
         {
             bool flat = i % 2 == 0;
             yield return BlockerPart.Box(BlockerFrame.Body, 0f, -0.08f - i * 0.125f, 0f, flat ? 0.1f : 0.035f, 0.15f, flat ? 0.035f : 0.1f, Steel).Rounded(0.017f).Shiny(0.7f);
         }
 
-        const float legs = 2.15f;
+        const float legs = 2.55f;
         foreach (float side in new[] { -legs, legs })
         {
             for (int i = 0; i < 10; i++)
@@ -136,7 +136,7 @@ public class BlockerModel
         }
 
         for (int i = 0; i < 9; i++)
-            yield return BlockerPart.Box(BlockerFrame.Stand, (i - 4) * 0.5f, PivotHeight + 0.09f, 0f, 0.5f, 0.2f, 0.2f, i % 2 == 0 ? Hazard : Black);
+            yield return BlockerPart.Box(BlockerFrame.Stand, (i - 4) * 0.6f, PivotHeight + 0.09f, 0f, 0.6f, 0.2f, 0.2f, i % 2 == 0 ? Hazard : Black);
         yield return BlockerPart.Drum(BlockerFrame.Body, 0f, 0f, 0f, 0.13f, 0.3f, Iron).Lying(alongDepth: true);
     }
 
@@ -169,11 +169,12 @@ public class BlockerModel
         yield return Bricks(hole => Rect.MinMaxRect(hole.xMin, 0f, hole.xMax, hole.yMin));
         yield return Bricks(hole => Rect.MinMaxRect(hole.xMin, hole.yMax, hole.xMax, WallHeight));
 
-        const float rim = 0.05f;
-        yield return Rim(hole => Rect.MinMaxRect(hole.xMin - rim, hole.yMin - rim, hole.xMin, hole.yMax + rim));
-        yield return Rim(hole => Rect.MinMaxRect(hole.xMax, hole.yMin - rim, hole.xMax + rim, hole.yMax + rim));
-        yield return Rim(hole => Rect.MinMaxRect(hole.xMin, hole.yMin - rim, hole.xMax, hole.yMin));
-        yield return Rim(hole => Rect.MinMaxRect(hole.xMin, hole.yMax, hole.xMax, hole.yMax + rim));
+        // Stands a little into the hole: flush with the cut ends of the bricks, the two flicker.
+        const float rim = 0.05f, lip = 0.012f;
+        yield return Rim(hole => Rect.MinMaxRect(hole.xMin - rim, hole.yMin - rim, hole.xMin + lip, hole.yMax + rim));
+        yield return Rim(hole => Rect.MinMaxRect(hole.xMax - lip, hole.yMin - rim, hole.xMax + rim, hole.yMax + rim));
+        yield return Rim(hole => Rect.MinMaxRect(hole.xMin + lip, hole.yMin - rim, hole.xMax - lip, hole.yMin + lip));
+        yield return Rim(hole => Rect.MinMaxRect(hole.xMin + lip, hole.yMax - lip, hole.xMax - lip, hole.yMax + rim));
 
         yield return BlockerPart.Box(BlockerFrame.Stand, 0f, WallHeight + 0.05f, 0f, WallWidth + 0.1f, 0.1f, thick + 0.1f, Color.white).Rounded(0.03f).InTeamColor();
 
@@ -185,12 +186,7 @@ public class BlockerModel
             return part;
         }
 
-        BlockerPart Rim(Func<Rect, Rect> piece)
-        {
-            BlockerPart part = Fitted(piece, thick + 0.04f, Hazard);
-            part.Glow = _ => 1f;
-            return part;
-        }
+        BlockerPart Rim(Func<Rect, Rect> piece) => Fitted(piece, thick + 0.06f, Hazard);
 
         BlockerPart Fitted(Func<Rect, Rect> piece, float depth, Color color)
         {
