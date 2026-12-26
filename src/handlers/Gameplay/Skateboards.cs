@@ -23,7 +23,8 @@ public class Skateboards : MonoBehaviour
     private const float VelocitySmoothing = 12f;
     // Degrees of tilt per metre per second squared of sideways pull, and the most it tilts.
     private const float LeanPerPull = 1.6f;
-    private const float MaxLean = 22f;
+    // Past about 18 degrees the deck's edge would sink into the wheels.
+    private const float MaxLean = 14f;
     private const float LeanSmoothing = 8f;
     // Where Hover looks for the ground: from this far above the body, down this far.
     private const float GroundProbeFrom = 1f;
@@ -31,6 +32,10 @@ public class Skateboards : MonoBehaviour
     // With nothing below, the board stays this far under the body, at the skater's feet.
     private const float FeetBelowBody = 0.2f;
     private const float HeightSmoothing = 20f;
+    // The deck's underside, as a share of the board's height: everything above it tilts, the trucks
+    // and wheels below it stay on the ground.
+    private const float DeckFrom = 0.66f;
+    private const string DeckPivot = "Deck";
 
     private static readonly AccessTools.FieldRef<Hover, LayerMask> GroundMaskRef =
         AccessTools.FieldRefAccess<Hover, LayerMask>("raycastLayerMask");
@@ -39,6 +44,7 @@ public class Skateboards : MonoBehaviour
     {
         public GameObject Root;
         public Transform Mesh;
+        public Transform Deck;
         public Vector3 LastPosition;
         public Vector3 Velocity;
         public float Yaw;
@@ -109,6 +115,7 @@ public class Skateboards : MonoBehaviour
         };
         board.Root.name = "Skateboard " + body.Player.OwnerClientId;
         board.Root.SetActive(true);
+        board.Deck = board.Root.transform.Find(DeckPivot);
         Transform mesh = body.PlayerMesh.transform;
         mesh.localPosition += Vector3.up * _deckHeight;
         board.Mesh = mesh;
@@ -168,8 +175,10 @@ public class Skateboards : MonoBehaviour
         Transform root = board.Root.transform;
         root.position = new Vector3(position.x, board.Height, position.z);
         root.rotation = Quaternion.FromToRotation(Vector3.up, board.Normal)
-                        * Quaternion.Euler(0f, board.Yaw, 0f)
-                        * Quaternion.Euler(0f, 0f, board.Lean);
+                        * Quaternion.Euler(0f, board.Yaw, 0f);
+        Quaternion tilt = Quaternion.Euler(0f, 0f, board.Lean);
+        if (board.Deck != null) board.Deck.localRotation = tilt;
+        else root.rotation *= tilt;
     }
 
     /// <summary>
@@ -202,18 +211,78 @@ public class Skateboards : MonoBehaviour
         // Now, not at the end of the frame: the first boards are copied this frame.
         foreach (Collider collider in model.GetComponentsInChildren<Collider>(true)) DestroyImmediate(collider);
 
-        // The model doesn't lie the way the other collectibles do, so it is stood up by its shape: the
-        // longest side runs along +Z, the thinnest side is up. That puts this model's deck on top.
-        Bounds bounds = Enclose(Points(model.transform, _template.transform));
-        int longest = Longest(bounds.size);
-        int thinnest = Thinnest(bounds.size, longest);
-        model.transform.localRotation = Quaternion.Inverse(Quaternion.LookRotation(Axis(longest), Axis(thinnest)));
+        // The bundle's model was exported standing on end and rolled about its length, so it is turned
+        // by its own shape: the way its points spread most is its length, least is its thickness. The
+        // wheels hold most of its points, so the deck is on the side away from where they bunch up.
+        List<Vector3> points = Points(model.transform, _template.transform);
+        Vector3 mean = Vector3.zero;
+        foreach (Vector3 point in points) mean += point;
+        mean /= Mathf.Max(points.Count, 1);
+        PrincipalAxes(points, mean, out Vector3 length, out Vector3 thickness);
+        float low = float.MaxValue;
+        float high = float.MinValue;
+        foreach (Vector3 point in points)
+        {
+            float along = Vector3.Dot(point, thickness);
+            low = Mathf.Min(low, along);
+            high = Mathf.Max(high, along);
+        }
+        if (Vector3.Dot(mean, thickness) > (low + high) * 0.5f) thickness = -thickness;
+        model.transform.localRotation = Quaternion.Inverse(Quaternion.LookRotation(length, thickness));
 
+        Bounds bounds;
         bounds = Enclose(Points(model.transform, _template.transform));
         model.transform.localScale = Vector3.one * (BoardLength / Mathf.Max(bounds.size.z, 0.001f));
         bounds = Enclose(Points(model.transform, _template.transform));
         model.transform.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
         _deckHeight = bounds.size.y;
+        SplitDeck(model, _deckHeight * DeckFrom);
+    }
+
+    /// <summary>
+    /// Cuts the model in two at the deck's underside: the deck goes on a pivot along the board's length
+    /// so it can tilt over trucks and wheels that stay on the ground, like a real board. If the mesh
+    /// can't be read the whole board tilts instead.
+    /// </summary>
+    private void SplitDeck(GameObject model, float cut)
+    {
+        MeshFilter filter = model.GetComponentInChildren<MeshFilter>(true);
+        if (filter == null || filter.sharedMesh == null || !filter.sharedMesh.isReadable) return;
+        Mesh source = filter.sharedMesh;
+        Matrix4x4 toSpace = _template.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+        Vector3[] vertices = source.vertices;
+        var heights = new float[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++) heights[i] = toSpace.MultiplyPoint3x4(vertices[i]).y;
+
+        Mesh deck = Instantiate(source);
+        Mesh chassis = Instantiate(source);
+        var deckTriangles = new List<int>();
+        var chassisTriangles = new List<int>();
+        for (int sub = 0; sub < source.subMeshCount; sub++)
+        {
+            deckTriangles.Clear();
+            chassisTriangles.Clear();
+            int[] triangles = source.GetTriangles(sub);
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                float middle = (heights[triangles[t]] + heights[triangles[t + 1]] + heights[triangles[t + 2]]) / 3f;
+                List<int> part = middle > cut ? deckTriangles : chassisTriangles;
+                part.Add(triangles[t]);
+                part.Add(triangles[t + 1]);
+                part.Add(triangles[t + 2]);
+            }
+            deck.SetTriangles(deckTriangles, sub);
+            chassis.SetTriangles(chassisTriangles, sub);
+        }
+        deck.RecalculateBounds();
+        chassis.RecalculateBounds();
+        filter.sharedMesh = chassis;
+
+        var pivot = new GameObject(DeckPivot).transform;
+        pivot.SetParent(_template.transform, false);
+        pivot.localPosition = Vector3.up * cut;
+        GameObject top = Instantiate(model, pivot, true);
+        top.GetComponentInChildren<MeshFilter>(true).sharedMesh = deck;
     }
 
     /// <summary>
@@ -252,18 +321,65 @@ public class Skateboards : MonoBehaviour
         return bounds;
     }
 
-    private static int Longest(Vector3 size) =>
-        size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
-
-    private static int Thinnest(Vector3 size, int longest)
+    /// <summary>
+    /// The directions the points spread most and least, from their covariance (Jacobi eigenvalues).
+    /// </summary>
+    private static void PrincipalAxes(List<Vector3> points, Vector3 mean, out Vector3 most, out Vector3 least)
     {
-        int best = -1;
-        for (int i = 0; i < 3; i++)
-            if (i != longest && (best < 0 || size[i] < size[best])) best = i;
-        return best;
-    }
+        var c = new float[3, 3];
+        foreach (Vector3 point in points)
+        {
+            Vector3 d = point - mean;
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    c[i, j] += d[i] * d[j];
+        }
 
-    private static Vector3 Axis(int index) => index == 0 ? Vector3.right : index == 1 ? Vector3.up : Vector3.forward;
+        var v = new float[3, 3] { { 1f, 0f, 0f }, { 0f, 1f, 0f }, { 0f, 0f, 1f } };
+        for (int sweep = 0; sweep < 32; sweep++)
+        {
+            int p = 0;
+            int q = 1;
+            if (Mathf.Abs(c[0, 2]) > Mathf.Abs(c[p, q])) { p = 0; q = 2; }
+            if (Mathf.Abs(c[1, 2]) > Mathf.Abs(c[p, q])) { p = 1; q = 2; }
+            if (Mathf.Abs(c[p, q]) < 1e-12f) break;
+
+            float angle = 0.5f * Mathf.Atan2(2f * c[p, q], c[q, q] - c[p, p]);
+            float cos = Mathf.Cos(angle);
+            float sin = Mathf.Sin(angle);
+            for (int k = 0; k < 3; k++)
+            {
+                float kp = c[k, p];
+                float kq = c[k, q];
+                c[k, p] = cos * kp - sin * kq;
+                c[k, q] = sin * kp + cos * kq;
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                float pk = c[p, k];
+                float qk = c[q, k];
+                c[p, k] = cos * pk - sin * qk;
+                c[q, k] = sin * pk + cos * qk;
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                float kp = v[k, p];
+                float kq = v[k, q];
+                v[k, p] = cos * kp - sin * kq;
+                v[k, q] = sin * kp + cos * kq;
+            }
+        }
+
+        int big = 0;
+        int small = 0;
+        for (int i = 1; i < 3; i++)
+        {
+            if (c[i, i] > c[big, big]) big = i;
+            if (c[i, i] < c[small, small]) small = i;
+        }
+        most = new Vector3(v[0, big], v[1, big], v[2, big]).normalized;
+        least = new Vector3(v[0, small], v[1, small], v[2, small]).normalized;
+    }
 
     private void OnDestroy()
     {
