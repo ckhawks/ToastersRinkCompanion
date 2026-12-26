@@ -45,7 +45,7 @@ public static class SpawnPuckKeybind
             if (__instance.OwnerClientId != Unity.Netcode.NetworkManager.Singleton.LocalClientId) return;
             if (!MessagingHandler.connectedToToastersRink) return;
 
-            bool isFocusedChat = ChatCompat.IsChatFocused;
+            bool keysTaken = ChatCompat.KeysTaken;
 
             // Escape closes the match-end panel even when chat is focused or the panel is open.
             // Handle it first so it always takes priority.
@@ -56,8 +56,8 @@ public static class SpawnPuckKeybind
                 return;
             }
 
-            // When panel is open or chat focused, only process panel toggle/ESC
-            if (isFocusedChat || ModifierPanelUI.IsVisible || MatchEndPanel.IsVisible)
+            // When the panel is open or something else has the keys, only process panel toggle/ESC
+            if (keysTaken || ModifierPanelUI.IsVisible || MatchEndPanel.IsVisible)
             {
                 if (Keyboard.current != null)
                 {

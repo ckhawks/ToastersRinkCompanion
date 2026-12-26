@@ -71,7 +71,7 @@ public static class GunMenu
         }
 
         if (!MessagingHandler.connectedToToastersRink) return;
-        if (ChatCompat.IsChatFocused || ModifierPanelUI.IsVisible) return;
+        if (ChatCompat.KeysTaken || ModifierPanelUI.IsVisible) return;
         if (GlobalStateManager.UIState.IsMouseRequired) return;
 
         if (Plugin.gunMenuAction != null && Plugin.gunMenuAction.WasPressedThisFrame()) Show();

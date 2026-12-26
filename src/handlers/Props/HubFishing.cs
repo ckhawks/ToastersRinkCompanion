@@ -210,7 +210,7 @@ public static class HubFishing
     internal static void CheckHookKey()
     {
         if (LocalPhase == null || ReelBar.IsOpen) return;
-        if (ChatCompat.IsChatFocused || ModInputCapture.IsHeld) return;
+        if (ChatCompat.KeysTaken || ModInputCapture.IsHeld) return;
         bool use = InputManager.UseAction != null && InputManager.UseAction.WasPressedThisFrame()
             && !GlobalStateManager.InteractionTarget.HasInteractable;
         if (use) JsonMessageRouter.SendMessage(HookMessage, 0, new { });

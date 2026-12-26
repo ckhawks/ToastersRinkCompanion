@@ -117,7 +117,7 @@ public static class EquipmentWheel
         if (action == null || !action.WasPressedThisFrame()) return;
         if (!Equipment.FeatureEnabled || Equipment.Owned.Count < 2) return;
         if (!MessagingHandler.connectedToToastersRink) return;
-        if (ChatCompat.IsChatFocused || ModifierPanelUI.IsVisible) return;
+        if (ChatCompat.KeysTaken || ModifierPanelUI.IsVisible) return;
         if (GlobalStateManager.UIState.IsMouseRequired) return;
 
         Show();

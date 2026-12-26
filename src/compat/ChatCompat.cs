@@ -25,6 +25,11 @@ public static class ChatCompat
         }
     }
 
+    /// Whether key presses belong to something other than play: chat, a menu, or another mod's text
+    /// box (PuckPhone sets this flag while you type). Every shortcut has to check it, because an
+    /// InputAction still fires while the game ignores its own binds.
+    public static bool KeysTaken => IsChatFocused || GlobalStateManager.UIState.IsGameInputBlocked;
+
     /// Sends a chat line (or /command) to the server as if typed by the local player.
     public static void Send(string content, bool isTeamChat = false)
     {

@@ -99,7 +99,7 @@ public static class HandednessSwapInput
                 if (!MessagingHandler.connectedToToastersRink) return;
                 if (_disabledByServer) return;
                 if (Plugin.handednessSwapAction == null) return;
-                if (ChatCompat.IsChatFocused) return;
+                if (ChatCompat.KeysTaken) return;
                 if (ToastersRinkCompanion.modifiers.ModifierPanelUI.IsVisible) return;
 
                 if (!Plugin.handednessSwapAction.WasPressedThisFrame()) return;

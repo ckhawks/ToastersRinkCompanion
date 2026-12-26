@@ -117,10 +117,10 @@ public static class PissInput
                 if (!_featureEnabled) return;
                 if (Plugin.pissAction == null) return;
 
-                // Typing in chat must not hold the bind down.
-                bool chatFocused = ChatCompat.IsChatFocused;
+                // Typing must not hold the bind down.
+                bool keysTaken = ChatCompat.KeysTaken;
 
-                if (chatFocused || ToastersRinkCompanion.modifiers.ModifierPanelUI.IsVisible)
+                if (keysTaken || ToastersRinkCompanion.modifiers.ModifierPanelUI.IsVisible)
                 {
                     ForceRelease();
                     return;
