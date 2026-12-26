@@ -50,6 +50,7 @@ public static class ModifierRegistry
         handlers.GoalieShapes.OnModifiersChanged(ActiveModifiers);
         handlers.MinimapFog.SetEnabled(ActiveModifiers.Exists(m => m.key == "fogofwar"));
         handlers.DoubleFade.SetEnabled(ActiveModifiers.Exists(m => m.key is "bodydouble" or "mirrordouble" or "farmirror"));
+        handlers.Skateboards.SetEnabled(ActiveModifiers.Exists(m => m.key == "skateboards"));
     }
 
     public static void Clear()
@@ -68,6 +69,7 @@ public static class ModifierRegistry
         handlers.GoalieShapes.OnModifiersChanged(ActiveModifiers);
         handlers.MinimapFog.SetEnabled(false);
         handlers.DoubleFade.SetEnabled(false);
+        handlers.Skateboards.SetEnabled(false);
     }
 }
 
